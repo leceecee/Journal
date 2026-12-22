@@ -252,7 +252,7 @@ end
 local function FindCreatures(text)
 	local letter = UnitFactionGroup("player") == "Horde" and "H" or "A"
 	local function IsYours(entry)
-		return not entry.isTrainer or entry.side == "" or entry.side:find(letter, 1, true) ~= nil
+		return not entry.isTrainer or ns.IsForMySide(entry)
 	end
 	local found, listed = {}, {}
 	for _, entry in ipairs(Load("creature", ns.SearchLore("creature", text))) do
@@ -268,7 +268,7 @@ local function FindCreatures(text)
 		if #craftText >= 3 and ns.Matches(craftText, name) then
 			for _, npcID in ipairs(ns.CraftTrainers(skill)) do
 				local entry = not listed[npcID] and ns.Lore("creature", npcID)
-				if entry and (entry.side == "" or entry.side:find(letter, 1, true)) then
+				if entry and ns.IsForMySide(entry) then
 					listed[npcID] = true
 					table.insert(trainers, entry)
 				end

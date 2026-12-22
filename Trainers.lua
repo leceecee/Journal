@@ -1,7 +1,7 @@
 -- What trainers teach, as the game shows it. The data has no Horde trainer for some of Forever's
 -- own recipes, and no skill they need: a trainer's window names both. Read only: the window's
 -- filters are left as you set them, so only what it shows is written down.
--- JournalDB.trainers = { [npc ID] = { name, side, map, x, y, teaches = { [recipe spell ID] = skill needed },
+-- JournalDB.trainers = { [npc ID] = { name, sides = { Horde = true, ... }, map, x, y, teaches = { [recipe spell ID] = skill needed },
 --   costs = { [recipe spell ID] = copper, as the window asked it }, reaction = your standing with them then } }
 -- The window asks less from Honored on (10% off, as Training.lua counts it): the full price is worked back from it.
 local _, ns = ...
@@ -68,7 +68,10 @@ local function Read()
 		return
 	end
 	local trainer = Trainers()[npcID] or {}
-	trainer.name, trainer.teaches, trainer.side = UnitName("npc"), trainer.teaches or {}, UnitFactionGroup("player")
+	-- Every side that has seen them teach: a neutral trainer (Booty Bay, Gadgetzan) serves both.
+	trainer.name, trainer.teaches = UnitName("npc"), trainer.teaches or {}
+	trainer.sides = trainer.sides or (trainer.side and { [trainer.side] = true }) or {}
+	trainer.sides[UnitFactionGroup("player")], trainer.side = true, nil
 	local reaction = UnitReaction and UnitReaction("npc", "player")
 	if reaction ~= trainer.reaction then
 		trainer.costs = {} -- asked at another standing: those prices are not comparable
@@ -107,7 +110,9 @@ function ns.SeenTrainers(recipe)
 	local found = {}
 	for npcID, trainer in pairs(JournalDB and JournalDB.trainers or {}) do
 		local rank = trainer.teaches and trainer.teaches[recipe.id]
-		if rank and (not trainer.side or trainer.side == UnitFactionGroup("player")) then -- one who teaches your side
+		local mine = UnitFactionGroup("player")
+		local sides = trainer.sides or (trainer.side and { [trainer.side] = true })
+		if rank and (not sides or sides[mine]) then -- one who teaches your side
 			local entry = ns.Lore("creature", npcID)
 				or { name = trainer.name, places = trainer.map and { { map = trainer.map, x = trainer.x, y = trainer.y } } or {} }
 			table.insert(found, { npcID = npcID, entry = entry, rank = rank, cost = FullCost(trainer, recipe.id) })

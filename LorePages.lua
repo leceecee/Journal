@@ -73,10 +73,15 @@ local function Add(entries, entry)
 	table.insert(entries, entry)
 end
 
--- Friendly vendors for the player's side.
+-- Friendly vendors for the player's side. No side in the data is a faction's own (Timbermaw: they
+-- have a reputation), one the data has no reaction for, or a hostile mob: one that drops money and
+-- has no reputation is a mob (Moonrage Tailor), never a dealer.
 local function IsForMySide(creature)
 	local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
-	return creature.side == "" or creature.side:find(side, 1, true) ~= nil
+	if creature.side == "" then
+		return not ((creature.money or 0) > 0 and #(creature.rep or {}) == 0)
+	end
+	return creature.side:find(side, 1, true) ~= nil
 end
 ns.IsForMySide = IsForMySide
 
