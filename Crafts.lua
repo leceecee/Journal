@@ -86,6 +86,10 @@ local function AddItemWays(ways, itemID)
 			local standing = item and item.standing -- the vendor sells it only at this standing
 			local needs = standing and (" (needs %s with %s)"):format(_G["FACTION_STANDING_LABEL" .. (standing[2] + 1)] or "more reputation", ns.FactionName(standing[1]) or "a faction") or ""
 			AddWay(ways, "vendor", ("Sold by %s%s, @"):format(entry.name, needs), entry)
+			local faction = standing and C_Reputation.GetFactionDataByID(standing[1])
+			if standing and not (faction and faction.reaction and faction.reaction >= standing[2] + 1) then
+				ways[#ways].ease = EASE.world + 0.5 -- out of reach until the standing is earned: after drops, before the unknown
+			end
 		elseif entry and kind == "o" then
 			AddWay(ways, "object", ("In %s, @%s"):format(entry.name, Often(chance, sample)), entry, nil, chance, sample)
 		elseif entry and kind == "c" and not (item and item.world) and drops < MAX_DROPPERS then
