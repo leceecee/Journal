@@ -16,6 +16,8 @@ Download it from CurseForge, or copy this folder into `World of Warcraft/_foreve
 
 Optional: Auctionator, for auction prices.
 
+English game clients only: names, quest text and the words Services listens for are English.
+
 ## Bugs
 
 Open an issue here with the quest, item or creature's name and what the game shows.

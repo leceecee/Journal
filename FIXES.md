@@ -29,7 +29,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 21. Ammo and bombs priced as one item; reputation for recipe vendors not shown; quotes and profit price materials differently
 - [x] 22. First open: no word on the quest log key and quest clicks; one-line /journal help
 - [x] 23. No changelog, no bug link, no version shown in game
-- [ ] 24. English clients only, not said on the page (*translation is skipped*)
+- [x] 24. English clients only, not said on the page (*translation is skipped*)
 
 ## Minor
 - [ ] 25. .toc metadata: Author, X-License, X-Curse-Project-ID; PortalShop listed
