@@ -948,7 +948,10 @@ local function CreateExporter()
 	exporter.codeButton:SetPoint("LEFT", exporter.textButton, "RIGHT", 8, 0)
 	local help = exporter:CreateFontString(nil, "ARTWORK", ns.Font("GameFontHighlightSmall"))
 	help:SetPoint("BOTTOMLEFT", 16, 14)
-	help:SetText("The text reads anywhere, for anyone. The code is shorter, but only opens in the Journal viewer page (JournalViewer.html), so send that page along with it.")
+	help:SetText("Press Ctrl+C to copy the text: it reads anywhere, for anyone.")
+	-- The shorter code only opens in a viewer page that is not published yet: text only until it is.
+	exporter.textButton:Hide()
+	exporter.codeButton:Hide()
 end
 
 local function ToggleExport()
