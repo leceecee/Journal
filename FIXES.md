@@ -21,7 +21,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 13. Export's "Copy code" points to a viewer that isn't shipped
 - [x] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
 - [ ] 15. Check in game: shift-click quest links, "Copy code", quest level colours
-- [ ] 16. Seasonal and event quests never "Available", even during the event
+- [x] 16. Seasonal and event quests never "Available", even during the event
 - [ ] 17. Rewards of quests not picked up show the database's full XP, even at level 60
 - [ ] 18. Dungeon quest goals given as outdoor coordinates with no "inside"
 - [ ] 19. World tab inside a dungeon says no quests start there

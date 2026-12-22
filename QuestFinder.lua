@@ -116,10 +116,43 @@ local function FindState(questID)
 		return "later", ("Needs %s %d"):format(ns.SKILL_NAMES[quest.skill[1]] or "a skill", quest.skill[2])
 	elseif quest.standing and Standing(quest.standing[1]) < quest.standing[2] then
 		return "later", "Needs more reputation with " .. (FactionName(quest.standing[1]) or "a faction")
-	elseif quest.event then
-		return "later", "World event only"
+	elseif quest.event and not (type(quest.event) == "string" and ns.HolidayToday(quest.event)) then
+		return "later", type(quest.event) == "string" and "Only during " .. quest.event or "World event only"
 	end
 	return "ready"
+end
+
+-- Holidays on today, as the game's calendar has them (event quests are ready only then). The
+-- calendar is asked for its data once; its month is read, never changed.
+local holidays, holidaysAt
+local calendar = CreateFrame("Frame")
+calendar:RegisterEvent("PLAYER_LOGIN")
+calendar:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
+calendar:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGIN" and C_Calendar and C_Calendar.OpenCalendar then
+		pcall(C_Calendar.OpenCalendar)
+	end
+	holidays = nil
+end)
+function ns.HolidayToday(name)
+	if not (C_Calendar and C_Calendar.GetNumDayEvents and C_Calendar.GetMonthInfo and C_DateAndTime) then
+		return false
+	end
+	if not holidays or GetTime() - holidaysAt > 600 then
+		holidays, holidaysAt = {}, GetTime()
+		local ok, now = pcall(C_DateAndTime.GetCurrentCalendarTime)
+		local shown = C_Calendar.GetMonthInfo(0)
+		if ok and now and shown then
+			local offset = (now.year - shown.year) * 12 + now.month - shown.month
+			for index = 1, C_Calendar.GetNumDayEvents(offset, now.monthDay) or 0 do
+				local day = C_Calendar.GetDayEvent(offset, now.monthDay, index)
+				if day and day.title then
+					holidays[day.title] = true
+				end
+			end
+		end
+	end
+	return holidays[name] == true
 end
 
 -- Returns a state and, for "later", the reason:
