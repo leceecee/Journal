@@ -43,7 +43,7 @@ local function AddPortals(entries, days)
 	if portals.count == 0 or not ns.SellsPortals() then
 		return
 	end
-	Add(entries, { heading = "Portals sold" })
+	Add(entries, { heading = "Portals sold, all your mages" }) -- the portal record is kept for the account
 	AddChart(entries, days, "portals")
 	AddTotals(entries, days, "portals")
 	Add(entries, { name = "All time", sub = ("%s, %s in tips"):format(Plural(portals.count, "portal"), ns.Money(portals.tips or 0)), right = ns.Money(portals.total) })
@@ -64,9 +64,13 @@ end
 
 -- Enchants, water and crafts sold through Services; portals are counted above with PortalShop's.
 local function AddServices(entries, days)
-	local byDay, byService = {}, {}
+	local byDay, byService, me, offers = {}, {}, UnitGUID("player"), {}
+	for _, service in ipairs(ns.MyServices()) do
+		offers[service.key] = true
+	end
 	for _, sale in ipairs(ns.ServiceGold().sales) do
-		if sale.service ~= "portals" then
+		local isMine = sale.by == me or (sale.by == nil and offers[sale.service]) -- this character's, as the Diary counts
+		if isMine and sale.service ~= "portals" then
 			local key = date("%Y-%m-%d", sale.at)
 			byDay[key] = (byDay[key] or 0) + sale.gold
 			local service = byService[sale.service] or { gold = 0, count = 0, name = sale.service }
@@ -178,7 +182,7 @@ function ns.ShowGold()
 	local week = Sum(days, "portals", 7) + Sum(days, "sold", 7)
 	local carry = "You carry " .. ns.Money(GetMoney())
 	if week > 0 then
-		carry = ("%s\nEarned in the last 7 days: %s"):format(carry, ns.Money(week))
+		carry = ("%s\nFrom portals and auctions in the last 7 days: %s"):format(carry, ns.Money(week))
 	end
 	local entries = { { title = "Gold" }, { text = carry, faded = true } }
 	local isWide, count = ns.ui.IsWide(), 2

@@ -19,7 +19,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [ ] 11. Services never tested live (needs the owner, with real players)
 - [x] 12. Every kill, loot or money change rebuilds the open book; search runs the whole game on each keystroke and keeps its results (*loading data on demand is skipped*)
 - [x] 13. Export's "Copy code" points to a viewer that isn't shipped
-- [ ] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
+- [x] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
 - [ ] 15. Check in game: shift-click quest links, "Copy code", quest level colours
 - [ ] 16. Seasonal and event quests never "Available", even during the event
 - [ ] 17. Rewards of quests not picked up show the database's full XP, even at level 60

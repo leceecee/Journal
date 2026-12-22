@@ -336,8 +336,13 @@ function ns.ApplySeenReputation(questID)
 	quest.rep, quest.repSeen = rep, true
 end
 
+local standingsSettleAt
+local LOADING_SETTLE = 10 -- seconds after a loading screen when the game's standings are not trusted
 function RECORD.UPDATE_FACTION()
 	ReadStandings()
+	if GetTime() < (standingsSettleAt or 0) then
+		return -- just after a loading screen the game misreads some standings: none is read or kept then
+	end
 	JournalCharDB = JournalCharDB or {}
 	JournalCharDB.standings = JournalCharDB.standings or {}
 	local known, now, isLoaded = JournalCharDB.standings, {}, false
@@ -481,12 +486,16 @@ local function Seen()
 end
 
 function RECORD.PLAYER_ENTERING_WORLD(isLogin)
+	standingsSettleAt = GetTime() + LOADING_SETTLE
 	JournalCharDB = JournalCharDB or {}
 	if isLogin and JournalCharDB.lastSeen then
 		JournalCharDB.lastVisit = JournalCharDB.lastSeen -- kept through a reload
 	end
-	OpenDay().last = GetMoney()
-	JournalCharDB.purse = GetMoney()
+	local money = GetMoney()
+	if money > 0 or (JournalCharDB.purse or 0) == 0 then -- 0 early in a login is the game not telling yet
+		OpenDay().last = money
+		JournalCharDB.purse = money
+	end
 	KeepPortalGold()
 	CountExperience()
 	Seen()
