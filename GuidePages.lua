@@ -279,7 +279,7 @@ function ns.ItemEntry(item)
 		return entry
 	end
 	local count = ns.Progress(item)
-	entry.right = ("%d/%d done"):format(count.done, count.total)
+	entry.right = count.total > 0 and ("%d/%d done"):format(count.done, count.total) or "Repeatable" -- nothing to finish
 	local parts, ready, active = { (LevelText(item):gsub("^l", "L")) }, ns.OpenCount(item)
 	if ready > 0 then
 		table.insert(parts, ready .. " to pick up")

@@ -68,13 +68,16 @@ function ns.MapNamed(text)
 	end
 end
 
--- Levels of the middle 80% of quests, so one odd quest does not stretch the range.
+-- Levels of the middle 80% of quests, so one odd quest does not stretch the range. Repeatable
+-- quests count only where there is nothing else (the Commendation Signets of Reputation).
 local function SetLevels(zone)
 	local levels = {}
-	for _, questID in ipairs(zone.quests) do
-		local _, level, isRepeatable = Info(questID)
-		if level > 0 and not isRepeatable then
-			table.insert(levels, level)
+	for _, withRepeatable in ipairs({ false, true }) do
+		for _, questID in ipairs(#levels == 0 and zone.quests or {}) do
+			local _, level, isRepeatable = Info(questID)
+			if level > 0 and (withRepeatable or not isRepeatable) then
+				table.insert(levels, level)
+			end
 		end
 	end
 	table.sort(levels)

@@ -80,7 +80,7 @@ local function RowEntry(entry)
 	end
 	if entry.quests then
 		return {
-			name = entry.name, icon = entry.icon, texture = entry.texture, glow = entry.glow, gray = entry.gray,
+			name = entry.name, icon = entry.icon, texture = entry.texture, glow = entry.glow, gray = entry.gray, dim = entry.dim,
 			sub = (entry.sub and entry.sub .. ", " or "") .. (function(left) return left == 1 and "1 quest left" or ("%d quests left"):format(left) end)(ns.CountOpen(entry)),
 			onClick = function()
 				Choose(interest, entry)
@@ -415,7 +415,7 @@ local function AddStarredItems()
 				local state = ns.QuestState(questID)
 				isOpen = isOpen or state == "ready" or state == "active"
 			end
-			table.insert(starred, setmetatable({ gray = not isOpen, sub = not isOpen and "None to pick up now" or nil }, { __index = item }))
+			table.insert(starred, setmetatable({ gray = not isOpen, dim = not isOpen, sub = not isOpen and "None to pick up now" or nil }, { __index = item }))
 		end
 	end
 	if #starred == 0 then

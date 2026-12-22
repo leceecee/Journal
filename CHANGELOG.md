@@ -1,5 +1,11 @@
 # Journal changelog
 
+## Next release (not yet released)
+
+- Starred items on the World tab that are not open to you now fade, not only their icon.
+- A quest's header keeps the capitals of names: "only during Hallow's End".
+- The Reputation category (Commendation Signets, all repeatable) shows level 60 and "Repeatable", not "Level 0, 0/0 done".
+
 ## 1.1.0 (2026-12-22)
 
 Fixes from a full review of 1.0.0. Problems and ideas: https://github.com/leceecee/Journal/issues

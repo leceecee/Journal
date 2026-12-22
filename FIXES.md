@@ -62,6 +62,9 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 47. Lists of quests you are not on start folded ("Not yet", "Done", "Ready to pick up", ...) until you open them, and the choice is kept. A folded list opens while its quest is the one chosen.
 - [x] 48. World tab, Items: each kind of reward is a folding list of its items; an item opens its quests.
 - [x] 50. World tab, Items: starred items (your pursuits) first, greyed when none of their quests can be picked up or is in your log. An opened item has the star too.
+- [x] 51. Starred items not open now were greyed only in their icon, which some icons already are: the row fades too.
+- [x] 52. A quest's header lowercased names in its reason ("only during hallow's end"): only the first word is lowercased now.
+- [x] 53. A category of only repeatable quests (Reputation: the Commendation Signets) read "Level 0, 0/0 done": it shows their level and "Repeatable".
 - [x] 49. Children's Week (172, 1468) showed as available all year. No source marks it as an event quest, so a quest named exactly as a holiday in the game's holiday table is now that holiday's.
 
 ## For the game session (after all fixes)

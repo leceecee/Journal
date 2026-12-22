@@ -268,7 +268,8 @@ local function StatusText(questID, quest)
 		return quest.status and (", " .. quest.status) or ""
 	end
 	local state, reason = ns.QuestState(questID)
-	return ", " .. ns.StateText(state, reason):lower()
+	local text = ns.StateText(state, reason) -- "Only during Hallow's End" reads "only during Hallow's End" here
+	return ", " .. (text:match("^%u%l") and text:sub(1, 1):lower() .. text:sub(2) or text)
 end
 
 -- questID may be nil. The location map and quest trail are left out when they have their own column.
