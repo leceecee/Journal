@@ -721,6 +721,8 @@ that build them are kept with the project.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+- **Paid sound** (Shop/media/coin.ogg): "Cash Register Purchase" by Zott820
+  (https://freesound.org/people/Zott820/sounds/209578/), released under CC0, shortened.
 - **Ace3** libraries (Libs/): see Libs/Ace3-LICENSE.txt.
 - **Game data** (names, icons, maps and client tables) belongs to Blizzard Entertainment.
   Journal is not affiliated with or endorsed by Blizzard Entertainment.
