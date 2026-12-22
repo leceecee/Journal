@@ -116,6 +116,11 @@ end
 
 local LOG_KEEP = 300 -- as PortalShop kept
 
+-- PortalShop's switches that whisper, advertise, invite or talk to other mages are not taken over:
+-- in Journal each one is your own choice, made here.
+local SPEAKS = { quiet = true, autoAd = true, inviteChat = true, sync = true, shareReports = true, adYell = true,
+	retryBusy = true }
+
 local function Import(shop)
 	local saved = PortalShopDB
 	if type(saved) ~= "table" then
@@ -124,7 +129,7 @@ local function Import(shop)
 	if not shop.imported then
 		local profile = PortalShopProfile(saved)
 		for key, value in pairs(type(profile) == "table" and profile or {}) do
-			if DEFAULTS.profile[key] ~= nil then
+			if DEFAULTS.profile[key] ~= nil and not SPEAKS[key] then
 				shop.profile[key] = Copy(value)
 			end
 		end

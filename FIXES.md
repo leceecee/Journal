@@ -14,7 +14,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 ## Major
 - [x] 7. Services after /reload: switches on, shop closed; "Post ad" can open the shop while Portals is off
 - [x] 8. Whisper text stored with every service off, with no age limit and no way to clear it
-- [ ] 9. Journal still presents itself as PortalShop (network name, update message, settings import)
+- [x] 9. Journal still presents itself as PortalShop (network name, update message, settings import)
 - [ ] 10. Two request engines with different safety rules (*the merge is skipped*; both get the same checks)
 - [ ] 11. Services never tested live (needs the owner, with real players)
 - [ ] 12. Every kill, loot or money change rebuilds the open book; search runs the whole game on each keystroke and keeps its results (*loading data on demand is skipped*)

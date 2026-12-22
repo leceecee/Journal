@@ -45,7 +45,6 @@ local heartbeat
 local greeted = false
 local helloAt = -HELLO_GAP
 local helloCity
-local announced = true -- Journal is not updated from CurseForge: no notices of newer PortalShops
 local caughtUp = {}
 local reportCounts = {}
 
@@ -135,14 +134,6 @@ function Sync:Apply()
   if active() and ns.Session:IsOpen() then join() else leave() end
 end
 
-local function noteVersion(theirs)
-  local mine = ns.AddonVersion()
-  if announced or not Version.Newer(theirs, mine) then return end
-  announced = true
-  local text = L["PortalShop %s is out, you have %s. Get it from CurseForge."]
-  ns.Print(string.format(text, Version.Label(theirs), Version.Label(mine)))
-end
-
 local function openHere(peer, where)
   return peer ~= nil and peer.open and where ~= nil and peer.city == where
 end
@@ -164,7 +155,6 @@ local function catchUp(sender, key)
 end
 
 local function onHello(sender, key, distribution, version, where, open)
-  noteVersion(version)
   catchUp(sender, key)
   if distribution ~= "CHANNEL" then
     answerGreeting(sender, key, version)
@@ -191,7 +181,7 @@ local function dropTakenLead(customerKey)
   local customer = ns.Customers:Find(customerKey)
   if not customer or customer.offered or customer.paid > 0 then return end
   if customer.source == "channel" and customer.status == "lead" then
-    ns.Customers:Drop(customer, L["another PortalShop mage has them"])
+    ns.Customers:Drop(customer, L["another mage has them"])
     ns.Changed()
   end
 end
@@ -236,6 +226,7 @@ local function onReports(sender, key, kind, list)
 end
 
 function Sync:OnCommReceived(_, text, distribution, sender)
+  if not active() then return end -- sync off: nothing from other mages is read or answered
   sender = ns.Text(sender)
   if not sender or type(text) ~= "string" then return end
   local ok, kind, protocol, session, a, b, c = self:Deserialize(text)
