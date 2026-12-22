@@ -40,7 +40,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 30. Trainer windows can attach a recipe to the wrong one of two with the same name
 - [x] 31. Recipes the game doesn't have are counted in "You know X of Y"
 - [x] 32. A hostile creature listed as a trainer; trainers seen by both sides flip between them
-- [ ] 33. Delete doesn't show the item's worth
+- [x] 33. Delete doesn't show the item's worth
 - [ ] 34. Hunters told "You know it" for ranks only an old pet had
 - [ ] 35. Quests matched to creatures by name
 - [ ] 36. The killing blow can come from the previous death

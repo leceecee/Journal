@@ -72,6 +72,14 @@ function ns.ConfirmDelete(item)
 	if item.count > stack then
 		reason = reason .. (" This is one stack of %d in total."):format(item.count)
 	end
+	local sell = select(11, C_Item.GetItemInfo(item.id)) -- what a vendor pays for one, as the game says
+	if sell and sell > 0 then
+		reason = reason .. (" A vendor pays %s for it."):format(GetMoneyString(sell * stack))
+	end
+	local auction = ns.PriceInfo(item.id).price
+	if auction and auction > 0 then
+		reason = reason .. (" About %s at the auction house."):format(GetMoneyString(auction * stack))
+	end
 	StaticPopup_Show("JOURNAL_DELETE", ("%dx %s"):format(stack, item.name), reason .. " This cannot be undone.",
 		{ id = item.id, name = item.name, stack = stack })
 end
