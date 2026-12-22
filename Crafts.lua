@@ -83,7 +83,9 @@ local function AddItemWays(ways, itemID)
 		id, chance, sample = tonumber(id), tonumber(chance), tonumber(sample)
 		local entry = ns.Lore(kind == "o" and "object" or "creature", id)
 		if entry and kind == "v" and ns.IsForMySide(entry) then
-			AddWay(ways, "vendor", ("Sold by %s, @"):format(entry.name), entry)
+			local standing = item and item.standing -- the vendor sells it only at this standing
+			local needs = standing and (" (needs %s with %s)"):format(_G["FACTION_STANDING_LABEL" .. (standing[2] + 1)] or "more reputation", ns.FactionName(standing[1]) or "a faction") or ""
+			AddWay(ways, "vendor", ("Sold by %s%s, @"):format(entry.name, needs), entry)
 		elseif entry and kind == "o" then
 			AddWay(ways, "object", ("In %s, @%s"):format(entry.name, Often(chance, sample)), entry, nil, chance, sample)
 		elseif entry and kind == "c" and not (item and item.world) and drops < MAX_DROPPERS then
@@ -247,7 +249,7 @@ local function KnownMaker(itemID)
 end
 
 -- A craft someone asked for, made once with your own materials: what you have in your bags, what
--- you are short, and what the materials cost at the auction house with your share on top (the
+-- you are short, and what the materials cost (auction or vendor, the lower) with your share on top (the
 -- price to ask when they bring nothing). { lines = { { id, need, have, cost } }, short = n,
 -- cost = copper or nil when a price is not known, unpriced = { itemIDs } }.
 -- serviceKey: the craft, for its markup (Services page, 20% until changed).
@@ -257,7 +259,7 @@ function ns.CraftMats(recipe, serviceKey)
 	for _, reagent in ipairs(recipe and recipe.reagents or {}) do
 		local itemID, need = reagent[1], reagent[2]
 		local have = C_Item.GetItemCount(itemID) -- the bags: what can go into a trade
-		local price = ns.Cost(itemID)
+		local price = ns.MaterialPrice(itemID)
 		table.insert(mats.lines, { id = itemID, need = need, have = have, cost = price and price * need })
 		if have < need then
 			mats.short = mats.short + 1

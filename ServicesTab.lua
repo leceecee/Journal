@@ -293,10 +293,10 @@ function CraftShop(entries, service)
 	Add(entries, {
 		texture = "Interface\\Icons\\INV_Misc_Coin_02",
 		name = "Price with your materials",
-		sub = ("What they cost at the auction house, and %d%% on top"):format(markup),
+		sub = ("What they cost (auction or vendor, the lower), and %d%% on top"):format(markup),
 		right = ("+%d%%"):format(markup),
 		onClick = function()
-			ns.AskServiceText(("%s with your own materials: what they cost at the auction house, and how much on top, in percent.\nEmpty: 20."):format(service.name),
+			ns.AskServiceText(("%s with your own materials: what they cost (auction or vendor, the lower), and how much on top, in percent.\nEmpty: 20."):format(service.name),
 				tostring(markup), function(typed)
 					typed = strtrim((typed or ""):gsub("%%", ""))
 					if typed ~= "" and not tonumber(typed) then

@@ -309,11 +309,13 @@ local function CreateLeadRow(pane)
 			if mats.cost then
 				GameTooltip:AddDoubleLine(("With your materials (+%d%%)"):format(mats.markup), ns.Money(mats.cost), 1, 0.82, 0, 1, 1, 1)
 			end
-			local ids = {}
+			local ids, fromVendor = {}, {}
 			for _, line in ipairs(mats.lines) do
 				table.insert(ids, line.id)
+				local item, auction = ns.LoreItem(line.id), ns.PriceInfo(line.id).price
+				fromVendor[line.id] = item and item.price and (not auction or item.price <= auction) or nil
 			end
-			local source = ns.PriceSourceText(ids)
+			local source = ns.PriceSourceText(ids, fromVendor)
 			GameTooltip:AddLine(source and ("Prices: " .. source) or "No auction prices yet: Auctionator fills them as you scan.", 0.6, 0.6, 0.6, true)
 		end
 		if self.lead then

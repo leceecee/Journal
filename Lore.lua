@@ -386,13 +386,19 @@ end
 
 -- Cost of the materials, and what the result is worth. Either is nil when a price is missing.
 -- Returns the cost of the materials and what the result sells for, each nil when no price is known.
+-- What one of a material costs: the auction's price or a vendor's, whichever is lower. Profit and
+-- service quotes both use it, so they agree.
+function ns.MaterialPrice(itemID)
+	local auction = ns.PriceInfo(itemID).price
+	local item = ns.LoreItem(itemID)
+	local vendor = item and item.price -- what a vendor asks for one
+	return auction and vendor and math.min(auction, vendor) or auction or vendor
+end
+
 function ns.RecipeMoney(recipe)
 	local cost = 0
 	for _, reagent in ipairs(recipe.reagents) do
-		local info = ns.PriceInfo(reagent[1])
-		local item = ns.LoreItem(reagent[1])
-		local vendor = item and item.price -- what a vendor asks for one
-		local price = info.price and vendor and math.min(info.price, vendor) or info.price or vendor
+		local price = ns.MaterialPrice(reagent[1])
 		if not price then
 			cost = nil
 			break

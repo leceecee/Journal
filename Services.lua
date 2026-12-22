@@ -733,7 +733,7 @@ function ns.SetServiceLimit(key, count)
 	end
 end
 
--- What you add on top of the materials' auction cost when you use your own, in percent, for each
+-- What you add on top of the materials' cost (auction or vendor, the lower) when you use your own, in percent, for each
 -- craft on this character.
 local DEFAULT_MARKUP = 20
 
