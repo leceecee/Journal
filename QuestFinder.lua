@@ -394,7 +394,18 @@ end
 
 -- The quests that start in a zone, or anywhere in a continent.
 function ns.ZoneOption(mapID)
-	local option = { name = ns.MapName(mapID), quests = {}, notes = {} }
+	-- Inside a dungeon its own map has nothing (the data puts it all at the entrance): its quests instead.
+	local mapName, instanceName = ns.MapName(mapID), IsInInstance and IsInInstance() and GetInstanceInfo() or nil
+	for _, dungeon in ipairs(ns.DUNGEONS or {}) do
+		if dungeon[1] == mapName or dungeon[1] == instanceName then
+			for _, known in ipairs(ns.InterestOptions(ns.INTEREST.dungeons)) do
+				if known.key == dungeon[1] then
+					return known
+				end
+			end
+		end
+	end
+	local option = { name = mapName, quests = {}, notes = {} }
 	for questID in pairs(ns.QUEST_MAP) do
 		if IsEligible(questID) then
 			for _, place in ipairs(ns.QuestPlaces(questID)) do
