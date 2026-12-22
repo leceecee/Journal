@@ -666,10 +666,12 @@ that build them are kept with the project.
   sentence by sentence, with sentences about later expansions left out. Contributors are listed on
   each article's history page on warcraft.wiki.gg.
 - **Boss pictures** (Media/Bosses): found through warcraft.wiki.gg, but not under its licence and not
-  under Journal's. Most are card art from Hearthstone and the World of Warcraft Trading Card Game,
-  and two are other Blizzard art; that artwork belongs to Blizzard Entertainment and its artists.
-  The picture of Jandice Barov is fan art and belongs to its artist. They are included only to show
-  each boss; the GPL does not cover them.
+  under Journal's. 50 are World of Warcraft Trading Card Game art, 32 Hearthstone card art and one
+  (C'Thun, by Arthur Bozonnet) from Blizzard's World of Warcraft: Chronicle Volume 3; that artwork
+  belongs to Blizzard Entertainment and its artists. The picture of Jandice Barov is fan art by
+  Dmitry Prozorov and belongs to him. Media/Bosses/CREDITS.md names the artist, the work and the
+  wiki file page of every picture. They are included only to show each boss; the GPL does not
+  cover them.
 - **What's Training** by Sveng: class spell data (Data/ClassSpells.lua), under this notice:
 
     MIT License
