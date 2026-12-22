@@ -9,11 +9,11 @@ local MAP_PART = 0.36 -- of the page height, for the map below the text
 
 local KINDS = {
 	{ key = "all", title = "All" },
-	{ key = "item", title = "Items", heading = "Items", hint = "Search items" },
-	{ key = "creature", title = "Creatures", heading = "Creatures and people", hint = "Search creatures and people" },
-	{ key = "recipe", title = "Recipes", heading = "Recipes", hint = "Search recipes" },
-	{ key = "object", title = "Nodes", heading = "Herbs, veins and chests", hint = "Search herbs, veins and chests" },
-	{ key = "faction", title = "Factions", heading = "Factions", hint = "Search factions" },
+	{ key = "item", title = "Items", heading = "Items" },
+	{ key = "creature", title = "Creatures", heading = "Creatures and people" },
+	{ key = "recipe", title = "Recipes", heading = "Recipes" },
+	{ key = "object", title = "Nodes", heading = "Herbs, veins and chests" },
+	{ key = "faction", title = "Factions", heading = "Factions" },
 }
 local SORTS = {
 	{ key = "best", title = "Best match" },
@@ -571,11 +571,6 @@ local function ShowResults()
 	end
 	local width = panel.controls:GetWidth()
 	panel.find:Hide()
-	local hint = "Search the whole game"
-	for _, option in ipairs(KINDS) do
-		hint = option.key == kind and option.hint or hint
-	end
-	ns.ui.SetSearchHint(hint)
 	local x, menuWidth = 0, math.floor((width - 6 * (#menus - 1)) / math.max(1, #menus))
 	for _, menu in ipairs(menus) do
 		menu:SetWidth(menuWidth)

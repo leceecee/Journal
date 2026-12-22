@@ -68,26 +68,6 @@ local function ItemEntries(wantedStatus)
 	return entries
 end
 
--- Keeps matching entries and their headers. A matching header keeps its whole group.
-local function FilterEntries(entries, search)
-	if search == "" then
-		return entries
-	end
-	local found, header, isAdded, isWholeGroup = {}, nil, false, false
-	for _, entry in ipairs(entries) do
-		if entry.header then
-			header, isAdded, isWholeGroup = entry, false, ns.Matches(search, entry.header)
-		elseif isWholeGroup or ns.Matches(search, entry.name, entry.sub, entry.item and tostring(entry.item.id), entry.quest and tostring(entry.quest.id)) then -- an ID still finds it
-			if header and not isAdded then
-				table.insert(found, header)
-				isAdded = true
-			end
-			table.insert(found, entry)
-		end
-	end
-	return found
-end
-
 -- The tabs below the book. A tab with several views has a row of buttons for them.
 local TABS = {
 	{
@@ -281,15 +261,13 @@ end
 local SelectView
 
 local function ShowList()
-	local search = ""
-	local slots = Paginate(FilterEntries(view.entries(), search))
+	local slots = Paginate(view.entries())
 	local spreads = math.max(1, math.ceil(#slots / rowsPerSpread))
 	spread = math.min(spread, spreads)
 	for index, row in ipairs(rows) do
 		FillRow(row, index <= rowsPerSpread and slots[(spread - 1) * rowsPerSpread + index] or nil)
 	end
-	local emptyText = search == "" and view.empty or "Nothing matches your search."
-	book.empty:SetText(#slots == 0 and emptyText or "")
+	book.empty:SetText(#slots == 0 and view.empty or "")
 	book.list.pageText:SetFormattedText("Page %d / %d", spread, spreads)
 	book.list.prev:SetEnabled(spread > 1)
 	book.list.next:SetEnabled(spread < spreads)
@@ -521,12 +499,7 @@ local function SetSearch(text)
 	end
 end
 
--- What the top box searches, when a page narrows it, and the text in it as typed.
--- The box always says "Search": it finds anything, on every page. (Kept for the pages that called it.)
-local function SetSearchHint()
-	book.search.Instructions:SetText("Search")
-end
-
+-- The text in the top box, as typed.
 local function GetSearchText()
 	return book.search:GetText()
 end
@@ -695,7 +668,6 @@ ns.ui = {
 	CreatePageButton = CreatePageButton,
 	ClearSearch = ClearSearch,
 	SetSearch = SetSearch,
-	SetSearchHint = SetSearchHint,
 	GetSearchText = GetSearchText,
 }
 
@@ -1174,6 +1146,7 @@ SlashCmdList.JOURNAL = function(message)
 			"/journal export: this page as text to copy.",
 			"/journal full: fill the screen.",
 			"/journal settings: the settings (also a right-click on the minimap button).",
+			"/journal rehearse: try the services with nothing sent to anyone, until the next reload.",
 			("Journal %s. Problems and ideas: %s"):format(ns.Version(), ns.ISSUES),
 		}) do
 			ns.Print(line)
