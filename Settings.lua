@@ -278,6 +278,29 @@ function ns.OpenSettings()
 	Settings.OpenToCategory(category:GetID())
 end
 
+-- The first time Journal runs, a word on how it is opened: the quest log key and quest clicks
+-- lead to the book unless the settings say otherwise.
+local welcome = CreateFrame("Frame")
+welcome:RegisterEvent("PLAYER_ENTERING_WORLD")
+welcome:SetScript("OnEvent", function(self, _, isLogin)
+	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+	if not isLogin or JournalDB.welcomed then
+		return
+	end
+	JournalDB.welcomed = true
+	local key = GetBindingKey("TOGGLEQUESTLOG")
+	if ns.Setting("keyOpensJournal") and key then
+		ns.Print(("Journal is ready: %s opens the book, and the game's quest log is a row on its Journal page."):format(GetBindingText(key)))
+	else
+		ns.Print("Journal is ready: /journal opens the book.")
+	end
+	if ns.Setting("journalOpensQuests") then
+		ns.Print("Clicking a quest anywhere opens it in the book. Both can be turned off in the settings; /journal help lists the commands.")
+	else
+		ns.Print("/journal help lists the commands.")
+	end
+end)
+
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
 loader:SetScript("OnEvent", function(self, _, name)

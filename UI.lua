@@ -1168,7 +1168,15 @@ SlashCmdList.JOURNAL = function(message)
 		return
 	end
 	if text == "help" or text == "?" then
-		ns.Print("/journal opens or closes the book. /journal <name> turns to a quest, zone, dungeon, item, creature, recipe or page by name. /journal export opens this page as text to copy. /journal full fills the screen. /journal settings opens the settings.")
+		for _, line in ipairs({
+			"/journal: open or close the book.",
+			"/journal <name>: turn to a quest, zone, dungeon, item, creature, recipe or page by name.",
+			"/journal export: this page as text to copy.",
+			"/journal full: fill the screen.",
+			"/journal settings: the settings (also a right-click on the minimap button).",
+		}) do
+			ns.Print(line)
+		end
 		return
 	end
 	if text == "settings" or text == "options" then
