@@ -36,7 +36,7 @@ end
 local function StartText(questID)
 	local place = ns.QuestPlaces(questID)[1]
 	if place then
-		return ("%s, %s at %.1f, %.1f"):format(place.giver, ns.MapName(place.map), place.x * 100, place.y * 100)
+		return place.giver .. ", " .. ns.WhereText(place)
 	end
 	return ns.StartNote(questID)
 end
@@ -657,7 +657,7 @@ function ns.RouteEntries(questID)
 			spot = spot.key,
 			icon = spot.icon,
 			name = ("%s: %s"):format(spot.title, spot.name),
-			sub = ("%s%s at %.1f, %.1f"):format(place.giver ~= spot.name and place.giver .. ", " or "", ns.MapName(place.map), place.x * 100, place.y * 100),
+			sub = (place.giver ~= spot.name and place.giver .. ", " or "") .. ns.WhereText(place),
 		})
 	end
 	return entries, spots

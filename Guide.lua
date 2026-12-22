@@ -369,7 +369,13 @@ function ns.LeadsTo(questID)
 		end
 	end
 	for _, goal in ipairs(ns.QuestGoals(questID)) do
-		Add("Objective in", goal.places[1])
+		local place = goal.places[1]
+		if place and place.inside and not seen[place.inside] then
+			seen[place.inside] = true
+			table.insert(leads, { "Objective in", place.inside })
+		elseif not (place and place.inside) then
+			Add("Objective in", place)
+		end
 	end
 	Add("Hand in at", ns.FinishPlaces(questID)[1])
 	for _, nextID in ipairs(NextQuests(questID)) do

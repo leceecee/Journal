@@ -125,7 +125,7 @@ local function ShowPlaceDetails(entry)
 	local place = entry.places[1]
 	local entries = {
 		{ title = entry.name },
-		{ text = ("%s\n%s at %.1f, %.1f%s"):format(entry.title, MapName(place.map), place.x * 100, place.y * 100, #entry.places > 1 and (" and %d more places"):format(#entry.places - 1) or ""), faded = true },
+		{ text = ("%s\n%s%s"):format(entry.title, ns.WhereText(place), #entry.places > 1 and (" and %d more places"):format(#entry.places - 1) or ""), faded = true },
 	}
 	local isMarked, mark = ns.IsMarked(entry.spot), entry.spot.mark
 	table.insert(entries, {

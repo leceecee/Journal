@@ -410,15 +410,41 @@ function ns.ZoneOption(mapID)
 end
 
 -- { giver = name, map = uiMapID, x = 0..1, y = 0..1 } for each place of people, creatures or objects.
+-- The data puts all that is inside a dungeon at its entrance: such a place is marked inside it.
+local entrances
+local function DungeonAt(map, x, y)
+	if not entrances then
+		entrances = {}
+		for _, dungeon in ipairs(ns.DUNGEONS or {}) do
+			if dungeon[6] then -- a dungeon whose entrance is known
+				entrances[dungeon[6]] = entrances[dungeon[6]] or {}
+				table.insert(entrances[dungeon[6]], dungeon)
+			end
+		end
+	end
+	for _, dungeon in ipairs(entrances[map] or {}) do
+		if math.abs(dungeon[7] - x) < 0.2 and math.abs(dungeon[8] - y) < 0.2 then
+			return dungeon[1]
+		end
+	end
+end
+
 local function ReadPlaces(list, indexes)
 	local places = {}
 	for _, index in ipairs(indexes or {}) do
 		local giver = list[index]
 		for offset = 2, #giver, 3 do
-			table.insert(places, { giver = giver[1], map = giver[offset], x = giver[offset + 1] / 100, y = giver[offset + 2] / 100 })
+			local map, x, y = giver[offset], giver[offset + 1], giver[offset + 2]
+			table.insert(places, { giver = giver[1], map = map, x = x / 100, y = y / 100, inside = DungeonAt(map, x, y) })
 		end
 	end
 	return places
+end
+
+-- "Westfall at 42.5, 71.7", or "inside The Deadmines (entrance: Westfall at 42.5, 71.7)".
+function ns.WhereText(place)
+	local at = ("%s at %.1f, %.1f"):format(ns.MapName(place.map), place.x * 100, place.y * 100)
+	return place.inside and ("inside %s (entrance: %s)"):format(place.inside, at) or at
 end
 
 local NO_QUEST = {} -- quests the database does not know
