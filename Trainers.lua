@@ -14,8 +14,10 @@ local function Trainers()
 	return JournalDB.trainers
 end
 
-local byName -- [skill name] = { [recipe name] = recipe }
-local function RecipeNamed(skillName, name)
+local byName -- [skill name] = { [recipe name] = { recipe, ... } }
+-- Two recipes of one craft can share a name: the skill the window asks for tells them apart, and
+-- when it does not, none is written down rather than the wrong one.
+local function RecipeNamed(skillName, name, skillRank)
 	if not byName then
 		byName = {}
 		for id in pairs(ns.RECIPES) do
@@ -24,11 +26,25 @@ local function RecipeNamed(skillName, name)
 			local spell = recipe and C_Spell.GetSpellName(recipe.id)
 			if craft and spell then
 				byName[craft] = byName[craft] or {}
-				byName[craft][spell] = recipe
+				byName[craft][spell] = byName[craft][spell] or {}
+				table.insert(byName[craft][spell], recipe)
 			end
 		end
 	end
-	return byName[skillName] and byName[skillName][name]
+	local found = byName[skillName] and byName[skillName][name]
+	if not found or #found == 1 then
+		return found and found[1]
+	end
+	local match
+	for _, recipe in ipairs(found) do
+		if recipe.learn == skillRank then
+			if match then
+				return nil
+			end
+			match = recipe
+		end
+	end
+	return match
 end
 
 local function Read()
@@ -41,7 +57,7 @@ local function Read()
 	for index = 1, GetNumTrainerServices() do
 		local name, _, category = GetTrainerServiceInfo(index)
 		local skillName, skillRank = GetTrainerServiceSkillReq(index)
-		local recipe = category ~= "header" and name and skillName and RecipeNamed(skillName, name)
+		local recipe = category ~= "header" and name and skillName and RecipeNamed(skillName, name, skillRank)
 		if recipe then
 			teaches[recipe.id] = skillRank or 0
 			costs[recipe.id] = GetTrainerServiceCost and GetTrainerServiceCost(index) or nil
