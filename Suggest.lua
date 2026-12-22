@@ -152,9 +152,6 @@ end
 
 local function CreateRow(index)
 	local row = CreateFrame("Button", nil, list)
-	row:SetHeight(ROW_HEIGHT)
-	row:SetPoint("TOPLEFT", 6, -6 - (index - 1) * ROW_HEIGHT)
-	row:SetPoint("TOPRIGHT", -6, -6 - (index - 1) * ROW_HEIGHT)
 	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	row.chosen = row:CreateTexture(nil, "BACKGROUND")
 	row.chosen:SetAllPoints()
@@ -162,12 +159,12 @@ local function CreateRow(index)
 	row.icon = row:CreateTexture(nil, "ARTWORK")
 	row.icon:SetSize(20, 20)
 	row.icon:SetPoint("LEFT", 2, 0)
-	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	row.name = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlight")) -- the book's text size
 	row.name:SetPoint("TOPLEFT", 28, -3)
 	row.name:SetPoint("RIGHT", -4, 0)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
-	row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	row.sub = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
 	row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
 	row.sub:SetPoint("RIGHT", -4, 0)
 	row.sub:SetJustifyH("LEFT")
@@ -196,9 +193,14 @@ local function Fill(text)
 		end,
 	})
 	list.found = found
+	local height = math.max(ROW_HEIGHT, math.ceil(ROW_HEIGHT * ns.Setting("textSize") / 100)) -- rows grow with the text
 	for index, suggestion in ipairs(found) do
 		local row = list.rows[index] or CreateRow(index)
 		list.rows[index] = row
+		row:SetHeight(height)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 6, -6 - (index - 1) * height)
+		row:SetPoint("TOPRIGHT", -6, -6 - (index - 1) * height)
 		row.name:SetText(suggestion.name)
 		row.sub:SetText(suggestion.sub or "")
 		if suggestion.texture then
@@ -213,7 +215,7 @@ local function Fill(text)
 	for index = #found + 1, #list.rows do
 		list.rows[index]:Hide()
 	end
-	list:SetHeight(#found * ROW_HEIGHT + 12)
+	list:SetHeight(#found * height + 12)
 	Select(1)
 	list:Show()
 end
