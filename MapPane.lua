@@ -129,7 +129,7 @@ local function ShowPlaceDetails(entry)
 	}
 	local isMarked, mark = ns.IsMarked(entry.spot), entry.spot.mark
 	table.insert(entries, {
-		icon = isMarked and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off",
+		icon = isMarked and "Waypoint-MapPin-Untracked" or "Waypoint-MapPin-ChatIcon", -- marks wear a pin; the star is for pursuing
 		name = isMarked and "Remove this mark" or "Keep this on the map",
 		onClick = function()
 			ns.ToggleMark(entry.spot)

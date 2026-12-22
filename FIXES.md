@@ -25,7 +25,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 17. Rewards of quests not picked up show the database's full XP, even at level 60
 - [x] 18. Dungeon quest goals given as outdoor coordinates with no "inside"
 - [x] 19. World tab inside a dungeon says no quests start there
-- [ ] 20. The pursue star also means "a place you marked" (*a rework of the star is skipped*)
+- [x] 20. The pursue star also means "a place you marked" (*a rework of the star is skipped*)
 - [ ] 21. Ammo and bombs priced as one item; reputation for recipe vendors not shown; quotes and profit price materials differently
 - [ ] 22. First open: no word on the quest log key and quest clicks; one-line /journal help
 - [ ] 23. No changelog, no bug link, no version shown in game

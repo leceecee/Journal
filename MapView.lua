@@ -212,7 +212,7 @@ local function GetPin(view, index)
 		pin.icon = pin:CreateTexture(nil, "ARTWORK")
 		pin.icon:SetAllPoints()
 		pin.star = pin:CreateTexture(nil, "OVERLAY") -- on places the player marked
-		pin.star:SetAtlas("auctionhouse-icon-favorite")
+		pin.star:SetAtlas("Waypoint-MapPin-ChatIcon") -- a pin, not the star: the star means pursued
 		pin.star:SetSize(view.pinSize * 0.65, view.pinSize * 0.65)
 		pin.star:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
 		pin.count = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline") -- quests of icons put together
