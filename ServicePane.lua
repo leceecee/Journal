@@ -313,7 +313,7 @@ local function CreateLeadRow(pane)
 			for _, line in ipairs(mats.lines) do
 				table.insert(ids, line.id)
 				local item, auction = ns.LoreItem(line.id), ns.PriceInfo(line.id).price
-				fromVendor[line.id] = item and item.price and (not auction or item.price <= auction) or nil
+				fromVendor[line.id] = item and item.price and ns.CanBuyFromVendor(line.id) and (not auction or item.price <= auction) or nil
 			end
 			local source = ns.PriceSourceText(ids, fromVendor)
 			GameTooltip:AddLine(source and ("Prices: " .. source) or "No auction prices yet: Auctionator fills them as you scan.", 0.6, 0.6, 0.6, true)

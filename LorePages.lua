@@ -859,7 +859,7 @@ local function AddMaterials(entries, recipe)
 		for _, reagent in ipairs(recipe.reagents) do
 			local item, info = ns.LoreItem(reagent[1]), ns.PriceInfo(reagent[1])
 			table.insert(ids, reagent[1])
-			fromVendor[reagent[1]] = item and item.price and (not info.price or item.price <= info.price) or nil
+			fromVendor[reagent[1]] = item and item.price and ns.CanBuyFromVendor(reagent[1]) and (not info.price or item.price <= info.price) or nil
 		end
 		local source = ns.PriceSourceText(ids, fromVendor)
 		table.insert(lines, "Materials cost about " .. ns.Money(cost) .. (source and (" (" .. source .. ")") or ""))

@@ -386,12 +386,35 @@ end
 
 -- Cost of the materials, and what the result is worth. Either is nil when a price is missing.
 -- Returns the cost of the materials and what the result sells for, each nil when no price is known.
--- What one of a material costs: the auction's price or a vendor's, whichever is lower. Profit and
--- service quotes both use it, so they agree.
+-- Whether you can buy an item from a vendor as often as you like: one who always has it (no limited
+-- stock), serves your side and asks no standing you lack. Kept until your standings change.
+local buyable = {}
+local standings = CreateFrame("Frame")
+standings:RegisterEvent("UPDATE_FACTION")
+standings:SetScript("OnEvent", function()
+	buyable = {}
+end)
+function ns.CanBuyFromVendor(itemID)
+	local key = (UnitFactionGroup("player") or "") .. itemID
+	if buyable[key] == nil then
+		buyable[key] = false
+		for _, source in ipairs(ns.Sources(itemID).vendors) do
+			local vendor = not source[2] and ns.Lore("creature", source[1])
+			if vendor and ns.IsForMySide(vendor) and not ns.StandingNeed(vendor) then
+				buyable[key] = true
+				break
+			end
+		end
+	end
+	return buyable[key]
+end
+
+-- What one of a material costs: the auction's price, or a vendor's when you can buy it from one and
+-- it is lower. Profit and service quotes both use it, so they agree.
 function ns.MaterialPrice(itemID)
 	local auction = ns.PriceInfo(itemID).price
 	local item = ns.LoreItem(itemID)
-	local vendor = item and item.price -- what a vendor asks for one
+	local vendor = item and item.price and ns.CanBuyFromVendor(itemID) and item.price -- what a vendor asks for one
 	return auction and vendor and math.min(auction, vendor) or auction or vendor
 end
 
