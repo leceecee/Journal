@@ -1,0 +1,57 @@
+# Fixes after 1.0.0
+
+From a full review of 1.0.0. Fixes only: no redesigns. Each fix is ticked with the commit that made it.
+Items marked *skipped* would need a redesign and are left as they are.
+
+## Blockers
+- [ ] 1. Services acts on people who never asked: invites declined and turned around, everyday words read as cities, friends and guild not excluded, a party turned into a raid, no pause in instances, battlegrounds or combat
+- [ ] 2. Adverts and customer removal run off any key press
+- [ ] 3. Marking yourself takes over every key
+- [ ] 4. The "took the portal without paying" block can catch innocent players and is shared by default; anyone can send reports
+- [ ] 5. NOTICE.md gives the boss pictures the wrong licence
+- [ ] 6. Recipe sources: vendors listed as droppers, recipes from chests lost, quest-reward recipes "unknown"
+
+## Major
+- [ ] 7. Services after /reload: switches on, shop closed; "Post ad" can open the shop while Portals is off
+- [ ] 8. Whisper text stored with every service off, with no age limit and no way to clear it
+- [ ] 9. Journal still presents itself as PortalShop (network name, update message, settings import)
+- [ ] 10. Two request engines with different safety rules (*the merge is skipped*; both get the same checks)
+- [ ] 11. Services never tested live (needs the owner, with real players)
+- [ ] 12. Every kill, loot or money change rebuilds the open book; search runs the whole game on each keystroke and keeps its results (*loading data on demand is skipped*)
+- [ ] 13. Export's "Copy code" points to a viewer that isn't shipped
+- [ ] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
+- [ ] 15. Check in game: shift-click quest links, "Copy code", quest level colours
+- [ ] 16. Seasonal and event quests never "Available", even during the event
+- [ ] 17. Rewards of quests not picked up show the database's full XP, even at level 60
+- [ ] 18. Dungeon quest goals given as outdoor coordinates with no "inside"
+- [ ] 19. World tab inside a dungeon says no quests start there
+- [ ] 20. The pursue star also means "a place you marked" (*a rework of the star is skipped*)
+- [ ] 21. Ammo and bombs priced as one item; reputation for recipe vendors not shown; quotes and profit price materials differently
+- [ ] 22. First open: no word on the quest log key and quest clicks; one-line /journal help
+- [ ] 23. No changelog, no bug link, no version shown in game
+- [ ] 24. English clients only, not said on the page (*translation is skipped*)
+
+## Minor
+- [ ] 25. .toc metadata: Author, X-License, X-Curse-Project-ID; PortalShop listed
+- [ ] 26. NOTICE.md refers to files that aren't there; NorgannonDB has no link
+- [ ] 27. The book shrinks to about 78% at the default UI scale (check in game)
+- [ ] 28. The quest log key always opens Today, not the last page
+- [ ] 29. Saved data has no version and grows forever (*versioning is skipped*)
+- [ ] 30. Trainer windows can attach a recipe to the wrong one of two with the same name
+- [ ] 31. Recipes the game doesn't have are counted in "You know X of Y"
+- [ ] 32. A hostile creature listed as a trainer; trainers seen by both sides flip between them
+- [ ] 33. Delete doesn't show the item's worth
+- [ ] 34. Hunters told "You know it" for ranks only an old pet had
+- [ ] 35. Quests matched to creatures by name
+- [ ] 36. The killing blow can come from the previous death
+- [ ] 37. No packaging script; the in-game probe for game data isn't kept
+- [ ] 38. CurseForge description errors (abandon/share, bank, Goldwright, Today list)
+- [ ] 39. Satchel's Quest items and Leftovers use the old list; a raid with no quests leaves an empty page
+
+## Polish
+- [ ] 40. Dead PortalShop code (unused Locale strings, demo stubs, version checks, promotional lines)
+- [ ] 41. Dead search code; /journal rehearse missing from help
+- [ ] 42. Duplicated helpers and misplaced comments (*merging helpers is skipped*; comments fixed)
+- [ ] 43. Text size not applied to search suggestions and tabs
+- [ ] 44. "Recipe: Recipe:", "Level 0" placeholders, a checkmark used for chest loot
+- [ ] 45. Items with the same name can't be told apart
