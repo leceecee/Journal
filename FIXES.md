@@ -66,7 +66,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 
 ## For the game session (after all fixes)
 
-- Run the GameRecordProbe (tools/dev/make_game_probe.py), then tools/read_game_record.py. It now asks about 103 more items: those of 110 seasonal recipes (Season of Discovery and later). They are in the client's Item table but have no ItemSparse row. Drop only the ones the client says don't exist.
+- Done 2026-12-22: the client was asked about the 109 items of the seasonal recipes. 107 don't exist, and 108 recipes that make or need them are gone. The two "Deprecated" items do exist and are kept.
 - Darkmoon Faire quests: the Prize Ticket (19182) was dropped because the client said it doesn't exist. Check a Faire quest's rewards when the Faire is on.
 - #15, #16 (Winter Veil quests ready), #20 pin icons, #22 welcome, #23 settings footer, #27 book scale, #39 raid page.
 

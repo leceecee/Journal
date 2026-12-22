@@ -15,10 +15,12 @@ Fixes from a full review of 1.0.0. Problems and ideas: https://github.com/leceec
 - Both ways of taking requests follow the same rules.
 
 ### Quests and places
-- Event quests are ready while their holiday is on, read from the game's calendar ("Only during Feast of Winter Veil" otherwise).
+- Event quests are ready while their holiday is on ("Only during Feast of Winter Veil" otherwise). This is read from the game's calendar and from the game's own holiday dates, since the calendar leaves some holidays out. Children's Week quests now wait for Children's Week.
 - Dungeon goals say "inside The Deadmines", with the entrance; the World tab inside a dungeon lists that dungeon's quests.
 - Experience for quests not yet picked up: none at the level cap, otherwise "up to", as the game gives less when you are well above the quest.
 - Marked places wear a map pin; the star means pursuing only.
+- Quest lists you are not on start folded ("Not yet", "Done" and the like) until you open them, and stay as you leave them. A folded list opens while its quest is the one chosen.
+- World tab, Items: each kind of reward folds open to its items, and an item lists its quests. Your starred items come first, greyed when none of their quests is open to you now.
 - A creature with a common name lists only the quests for the one at that place.
 - Quests and items are always shown by their real names: never "Quest 123", "Item 123" or "Level 0". One the game has not loaded yet appears once it answers.
 - Items the game says do not exist are gone from the quests: the Darkmoon Faire Prize Ticket reward and one goal of Seasoned Wolf Kabobs.
@@ -31,7 +33,7 @@ Fixes from a full review of 1.0.0. Problems and ideas: https://github.com/leceec
 - Recipe vendors that need reputation say which standing.
 - Gold and Diary: a purse read as 0 at login, standings misread while loading, and other characters' service sales no longer count.
 - Trainers: recipes that share a name are matched by skill, and a trainer of both sides is kept as such. A mob that drops money is never taken for a vendor.
-- The recipe count leaves out recipes no one has recorded a way to learn, and recipes whose item the game lacks are gone.
+- The recipe count leaves out recipes no one has recorded a way to learn. Recipes this game does not have are gone: 108 seasonal ones whose items the client says do not exist.
 - Pet skills: ranks come from Beast Training once it has been read.
 - Delete asks with the item's vendor and auction price.
 - Items that share a name say what tells them apart (item level, level needed, or ID). Artifact and Heirloom items name their quality.
