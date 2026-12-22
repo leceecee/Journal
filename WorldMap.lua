@@ -153,7 +153,10 @@ local function Removes(spot)
 	for _, quest in ipairs(spot.quests or {}) do
 		local because = quest.because
 		if because then
-			Add(because, because.kind == "quest" and ns.QuestTitle(quest.id) or because.name)
+			local name = because.kind == "quest" and ns.QuestTitle(quest.id) or because.name
+			if name then
+				Add(because, name)
+			end
 		end
 	end
 	return list
@@ -205,8 +208,10 @@ local function ShowTooltip(pin)
 		end
 		local title, level = ns.QuestTitle(quest.id)
 		local isReady = quest.state == "ready"
-		GameTooltip:AddDoubleLine(ns.QuestName(quest.id, level, title), ns.StateText(quest.state, quest.reason),
-			1, 0.82, 0, isReady and 0.4 or 0.7, isReady and 1 or 0.7, isReady and 0.4 or 0.7)
+		if title then -- one the game has not named yet is left out until it answers
+			GameTooltip:AddDoubleLine(ns.QuestName(quest.id, level, title), ns.StateText(quest.state, quest.reason),
+				1, 0.82, 0, isReady and 0.4 or 0.7, isReady and 1 or 0.7, isReady and 0.4 or 0.7)
+		end
 	end
 	if spot.shown then
 		GameTooltip:Show() -- the page it came from is open already

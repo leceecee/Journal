@@ -44,10 +44,13 @@ end
 local function QuestTooltip(link)
 	local questID = link.entry.questID
 	local title, level = ns.QuestTitle(questID)
+	if not title then
+		return
+	end
 	GameTooltip:SetOwner(link, "ANCHOR_RIGHT")
 	GameTooltip:SetText(title)
 	local tag = ns.QuestTag(questID)
-	GameTooltip:AddLine(("Level %d%s%s"):format(level, tag and ", " .. tag:lower() or "", ns.QuestOpenFrom(questID, level) and (", open from level " .. ns.QuestOpenFrom(questID, level)) or ""), 1, 1, 1)
+	GameTooltip:AddLine(ns.QuestLevelText(questID, level), 1, 1, 1)
 	GameTooltip:AddLine("Starts: " .. StartText(questID), 1, 1, 1, true)
 	local rewards = (ns.QUEST_MAP[questID] or {}).reward
 	local tags = ns.QuestTags(questID)
@@ -71,7 +74,7 @@ local function QuestTooltip(link)
 				r, g, b = color.r, color.g, color.b
 			end
 			local icon = C_Item.GetItemIconByID(itemID) -- the game knows every item's icon, loaded or not
-			GameTooltip:AddLine((icon and ("|T%s:16:16:0:0:64:64:5:59:5:59|t "):format(icon) or "") .. ns.ItemName(itemID), r, g, b)
+			GameTooltip:AddLine((icon and ("|T%s:16:16:0:0:64:64:5:59:5:59|t "):format(icon) or "") .. ns.QUEST_ITEM_NAMES[itemID], r, g, b) -- every reward is named in the data
 		end
 	end
 	GameTooltip:Show()
@@ -162,11 +165,35 @@ function ns.QuestName(questID, level, title)
 	local tag = ns.QuestTag(questID)
 	local isElite = tag ~= nil and tag ~= "PvP"
 	local open = ns.QuestOpenFrom(questID, level)
+	if not level or level <= 0 then -- not known yet: no "[0]"
+		return title, isElite
+	end
 	return ("[%s%d%s] %s"):format(open and (open .. "-") or "", level, isElite and "+" or "", title), isElite
 end
 
--- state and note are optional: the current state, and its description.
+-- "Level 54, elite, open from level 1"; without the level while it is not known ("Elite").
+function ns.QuestLevelText(questID, level)
+	local tag = ns.QuestTag(questID)
+	local parts = {}
+	if level and level > 0 then
+		table.insert(parts, "Level " .. level)
+	end
+	if tag then
+		table.insert(parts, #parts == 0 and tag or tag:lower())
+	end
+	local open = ns.QuestOpenFrom(questID, level)
+	if open then
+		table.insert(parts, "open from level " .. open)
+	end
+	return table.concat(parts, ", ")
+end
+
+-- state and note are optional: the current state, and its description. nil for a quest the game
+-- has not named yet: it comes in when the game answers.
 function ns.QuestEntry(questID, state, note)
+	if not ns.QuestTitle(questID) then
+		return nil
+	end
 	local reason
 	if not state then
 		state, reason = ns.QuestState(questID)

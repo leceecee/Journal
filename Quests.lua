@@ -53,12 +53,25 @@ end
 
 -- Returns title and level.
 -- Not in any database: the game knows the title once it has seen the quest, and loads it when asked.
+-- When it answers, the open book is drawn again, so "Quest 123" gives way to the title.
+local asked = {}
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("QUEST_DATA_LOAD_RESULT")
+loader:SetScript("OnEvent", function(_, _, questID, isLoaded)
+	if asked[questID] then
+		asked[questID] = nil
+		if isLoaded and ns.RefreshBook then
+			ns.RefreshBook()
+		end
+	end
+end)
 function ns.GameQuestTitle(questID)
 	local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
 	if title and title ~= "" then
 		return title
 	end
-	if C_QuestLog.RequestLoadQuestByID then
+	if C_QuestLog.RequestLoadQuestByID and not asked[questID] then
+		asked[questID] = true
 		C_QuestLog.RequestLoadQuestByID(questID)
 	end
 end
@@ -70,11 +83,12 @@ function ns.QuestTitle(questID)
 	elseif info then
 		return info[1], info[2]
 	end
-	local title = ns.GameQuestTitle(questID)
+	-- A title seen in your quest log before (kept by Export.lua), else the game's, once it answers.
+	local title = JournalCharDB and JournalCharDB.questTitles and JournalCharDB.questTitles[questID] or ns.GameQuestTitle(questID)
 	if title then
 		return title, C_QuestLog.GetQuestDifficultyLevel and C_QuestLog.GetQuestDifficultyLevel(questID) or 0
 	end
-	return "Quest " .. questID, 0 -- only its number is known until the game answers
+	return nil, 0 -- not known yet: the book is drawn again when the game answers
 end
 
 -- The database keeps the game's codes: $B new line, $N name, $C class, $R race, $G male:female;
@@ -138,12 +152,12 @@ function ns.QuestTags(questID)
 
 	for _, itemID in ipairs(quest.reward or {}) do
 		if not tags.loot and ns.IsWearable(itemID) then
-			tags.loot = "Reward: " .. ns.ItemName(itemID)
+			tags.loot = "Reward: " .. ns.QUEST_ITEM_NAMES[itemID] -- every reward is named in the data
 		end
 	end
 	if not tags.loot then
 		local rewardQuest, itemID = ns.ChainReward(questID)
-		tags.loot = rewardQuest and ("Leads to %s from %s"):format(ns.ItemName(itemID), (ns.QuestTitle(rewardQuest))) or nil
+		tags.loot = rewardQuest and ("Leads to %s from %s"):format(ns.QUEST_ITEM_NAMES[itemID], (ns.QuestTitle(rewardQuest))) or nil
 	end
 
 	local chain = ns.ChainOf(questID)
@@ -170,8 +184,10 @@ function ns.QuestSpots(questID)
 	-- Several goals can send you after the same thing.
 	local goals, byName = {}, {}
 	for _, goal in ipairs(ns.QuestGoals(questID)) do
-		local known = byName[goal.name]
-		if known then
+		local known = goal.name and byName[goal.name]
+		if not goal.name then
+			-- an item the game has not named yet: it comes when the game has it
+		elseif known then
 			for _, place in ipairs(goal.places) do
 				table.insert(known.places, place)
 			end

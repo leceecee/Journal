@@ -273,6 +273,9 @@ end
 
 -- questID may be nil. The location map and quest trail are left out when they have their own column.
 function ns.FillQuestSheet(sheet, questID, hasOwnColumn)
+	if questID and not ns.QuestTitle(questID) then
+		questID = nil -- the game has not named it yet: the sheet comes when it answers
+	end
 	sheet:SetShown(questID ~= nil)
 	if not questID then
 		sheet.questID = nil
@@ -309,8 +312,8 @@ function ns.FillQuestSheet(sheet, questID, hasOwnColumn)
 	end
 
 	local y = PlaceText(sheet.title, title, 0, 4)
-	local tag = ns.QuestTag(questID)
-	y = PlaceText(sheet.meta, ("Level %d%s%s%s"):format(level, tag and ", " .. tag:lower() or "", ns.QuestOpenFrom(questID, level) and (", open from level " .. ns.QuestOpenFrom(questID, level)) or "", StatusText(questID, quest)), y, 10)
+	local meta = ns.QuestLevelText(questID, level) .. StatusText(questID, quest)
+	y = PlaceText(sheet.meta, (meta:gsub("^, ", ""):gsub("^%l", string.upper)), y, 10)
 	y = PlaceText(sheet.goal, goal, y, 10)
 	y = PlaceText(sheet.objectives, quest and ObjectiveLines(quest) or "", y, 10)
 	local route, spots = {}, {}

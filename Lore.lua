@@ -2,7 +2,7 @@
 -- A record is only taken apart when it is asked for. Lists of drops are searched as text.
 local _, ns = ...
 
-ns.QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+ns.QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom" } -- the game's ITEM_QUALITY*_DESC
 ns.KINDS_OF_LORE = { item = true, creature = true, object = true, recipe = true, faction = true }
 
 -- Records taken apart, kept only while something still uses them: a search through thousands of
@@ -185,11 +185,7 @@ end
 
 function ns.LoreItemName(itemID)
 	local item = ns.LoreItem(itemID)
-	local name = item and item.name or C_Item.GetItemInfo(itemID)
-	if not name and C_Item.RequestLoadItemDataByID then
-		C_Item.RequestLoadItemDataByID(itemID) -- the page is drawn again when the game has it
-	end
-	return name or ns.ItemName(itemID)
+	return item and item.name or ns.ItemName(itemID) -- nil while the game loads it
 end
 
 -- { { itemID, percent or nil }, ... }, most likely first.

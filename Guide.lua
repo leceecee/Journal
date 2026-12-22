@@ -302,7 +302,7 @@ local function BuildChains()
 	end
 	for _, chain in ipairs(chains) do
 		if named[chain.name] > 1 then
-			local last = Info(chain.key) or ("Quest " .. chain.key)
+			local last = Info(chain.key) -- every quest in the data has its title (export_test.py)
 			local id = chain.name .. "\0" .. last
 			ends[id] = (ends[id] or 0) + 1
 			chain.ending = last

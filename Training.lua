@@ -171,7 +171,7 @@ function ns.Grimoires()
 	for _, tome in ipairs(ns.WARLOCK_TOMES or {}) do
 		local tomeLevel, itemID, cost, demon = tome[1], tome[2], tome[3], tome[4]
 		if tomeLevel <= level and SUMMONS[demon] and IsPlayerSpell(SUMMONS[demon]) then
-			local name = ns.LoreItemName(itemID)
+			local name = ns.LoreItemName(itemID) -- every tome is in the data
 			local key = demon .. ":" .. name:gsub("%s*%(Rank %d+%)", "")
 			if not best[key] or best[key].level < tomeLevel then
 				best[key] = { itemID = itemID, name = name, level = tomeLevel, cost = cost, demon = demon }

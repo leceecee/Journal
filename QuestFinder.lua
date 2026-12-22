@@ -272,7 +272,7 @@ local function RewardOptions()
 		for _, itemID in ipairs(IsEligible(questID) and quest.reward or {}) do
 			local _, itemType, _, equipSlot, icon = C_Item.GetItemInfoInstant(itemID)
 			local name = ns.IsWearable(itemID) and _G[equipSlot] or itemType
-			Add(name or "Other", questID, ns.QUEST_ITEM_NAMES[itemID] or ("Item " .. itemID))
+			Add(name or "Other", questID, ns.QUEST_ITEM_NAMES[itemID]) -- every reward is named in the data
 			pictures[name or "Other"] = pictures[name or "Other"] or icon
 		end
 	end
@@ -475,7 +475,13 @@ function ns.QuestGoals(questID)
 	for _, goal in ipairs((ns.QUEST_MAP[questID] or NO_QUEST).goals or {}) do
 		local itemID = goal[1] > 0 and goal[1] or nil
 		local places = ReadPlaces(ns.QUEST_TARGETS, { unpack(goal, 2) })
-		table.insert(goals, { name = itemID and ns.ItemName(itemID) or places[1].giver, itemID = itemID, places = places })
+		local name -- the item's, else the creature's or object's
+		if itemID then
+			name = ns.ItemName(itemID)
+		else
+			name = places[1] and places[1].giver
+		end
+		table.insert(goals, { name = name, itemID = itemID, places = places })
 	end
 	return goals
 end
@@ -501,8 +507,14 @@ function ns.QuestInside(questID, entrance)
 	return false
 end
 
+-- The data's name, else the game's; nil while the game loads it (the book is drawn again when
+-- it has it, UI.lua).
 function ns.ItemName(itemID)
-	return ns.QUEST_ITEM_NAMES[itemID] or ("Item " .. itemID)
+	local name = ns.QUEST_ITEM_NAMES[itemID] or C_Item.GetItemNameByID(itemID)
+	if not name and C_Item.RequestLoadItemDataByID then
+		C_Item.RequestLoadItemDataByID(itemID)
+	end
+	return name
 end
 
 local STATE_ORDER = { ready = 1, active = 2, later = 3, done = 4 }

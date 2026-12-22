@@ -238,9 +238,9 @@ function ns.ToggleWatchedFaction(factionID)
 	C_Reputation.SetWatchedFactionByID(watched and watched.id == factionID and 0 or factionID)
 end
 
--- The game knows the quality of new items once it has seen them.
+-- Every item in the data has its quality (export_test.py checks each one has a name).
 local function QualityName(item)
-	return ns.QUALITY_NAMES[item.quality or C_Item.GetItemQualityByID(item.id)] or "Unknown quality"
+	return ns.QUALITY_NAMES[item.quality or C_Item.GetItemQualityByID(item.id)]
 end
 
 -- A neutral NPC who belongs to a faction (killing one costs reputation with it) only trades
@@ -262,6 +262,11 @@ local function StandingNeed(creature)
 end
 
 ns.StandingNeed = StandingNeed
+
+-- "Recipe: Elixir of Tongues", never "Recipe: Recipe: ..." for one named after its recipe item.
+function ns.RecipeTitle(name)
+	return name:find("^Recipe: ") and name or "Recipe: " .. name
+end
 
 local SUB = {}
 
@@ -313,7 +318,7 @@ end
 -- A link to a page of the Lookup tab.
 function ns.LoreEntry(entry, right)
 	-- A recipe is often named after what it makes: its row says which it is, as its page does.
-	local link = { name = entry.kind == "recipe" and "Recipe: " .. entry.name or entry.name, sub = SUB[entry.kind](entry), right = right, lore = entry, icon = ICONS[entry.kind] }
+	local link = { name = entry.kind == "recipe" and ns.RecipeTitle(entry.name) or entry.name, sub = SUB[entry.kind](entry), right = right, lore = entry, icon = ICONS[entry.kind] }
 	if entry.kind == "faction" and not right then
 		local watched = ns.WatchedFaction()
 		link.right = watched and watched.id == entry.id and "Watched" or nil
@@ -339,6 +344,7 @@ local function ItemLink(itemID, right)
 	if item then
 		return ns.LoreEntry(item, right)
 	end
+	-- Its name is nil while the game loads it: the row shows the item's icon, and its name when the book is drawn again.
 	return { name = ns.LoreItemName(itemID), right = right, texture = C_Item.GetItemIconByID(itemID), onEnter = ItemTooltip(itemID), itemID = itemID }
 end
 
@@ -838,7 +844,7 @@ local function AddMaterials(entries, recipe)
 	AddList(entries, not ns.IsPlanned(recipe) and "Materials" or nil, "recipe" .. recipe.id .. "reagents", recipe.reagents, function(reagent)
 		local line, need = byID[reagent[1]], reagent[2] * times
 		local link = ItemLink(reagent[1], ("%d / %d"):format(math.min(line.have, need), need))
-		link.name = ("%dx %s"):format(need, link.name)
+		link.name = link.name and ("%dx %s"):format(need, link.name) -- nil while the game loads the name
 		link.sub = ns.GatherText(line)
 		link.dim = line.missing == 0
 		return link
@@ -920,7 +926,7 @@ function PAGE.item(item)
 	AddLoot(main, "Holds", "item" .. item.id .. "box", box)
 	AddList(main, "Disenchants into", "item" .. item.id .. "dust", dust and dust.gives or {}, function(give)
 		local link = ItemLink(give[1], ("%d%%"):format(give[2]))
-		link.name = give[3] .. "x " .. link.name
+		link.name = link.name and (give[3] .. "x " .. link.name)
 		return link
 	end)
 	Add(main, {
@@ -1120,7 +1126,7 @@ end
 
 function PAGE.recipe(recipe)
 	-- A recipe is often named after what it makes: the title says which page this is.
-	local main, more, spots = { { title = "Recipe: " .. recipe.name } }, {}, {}
+	local main, more, spots = { { title = ns.RecipeTitle(recipe.name) } }, {}, {}
 	local craft, mine = ns.CRAFTS[recipe.skill] or "Profession", ns.SkillLevel(recipe.skill)
 	local about = { recipe.isLearnUnsure and ("%s: the skill to learn it shows in a trainer's window"):format(craft)
 		or ("%s, needs %d"):format(craft, math.max(1, recipe.learn)) }
@@ -1391,13 +1397,7 @@ function ns.BossPage(dungeon, index)
 		chest = before and after and before.id == after.id and before or nil
 	end
 	if chest then -- an encounter's loot in a chest: the Four Horsemen's, the Firelord's cache
-		local first = #main + 1
-		AddLoot(main, "Loot, from the " .. chest.name, "boss" .. boss.id .. "chest", ns.Drops(chest), nil, 30, true)
-		for index = first, #main do
-			if main[index].name then
-				main[index].badge = "common-icon-checkmark" -- from the chest, not off the boss
-			end
-		end
+		AddLoot(main, "Loot, from the " .. chest.name, "boss" .. boss.id .. "chest", ns.Drops(chest), nil, 30, true) -- the heading says where it comes from
 	else
 		AddLoot(main, "Loot", "boss" .. boss.id .. "loot", mine, nil, 30, true)
 	end
@@ -1524,7 +1524,11 @@ local function PursuitText(entry)
 		for _, reagent in ipairs(entry.reagents) do
 			local left = reagent[2] - C_Item.GetItemCount(reagent[1], true)
 			if left > 0 then
-				table.insert(missing, ("%d %s"):format(left, ns.LoreItemName(reagent[1])))
+				local name = ns.LoreItemName(reagent[1])
+				if not name then
+					return nil -- the line comes when the game has loaded the name
+				end
+				table.insert(missing, ("%d %s"):format(left, name))
 			end
 		end
 		return #missing > 0 and "Still needs " .. table.concat(missing, ", ") or "You have all the materials"

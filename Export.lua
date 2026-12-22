@@ -179,14 +179,14 @@ local function CollectItems(wanted)
 					name = info.hyperlink and info.hyperlink:match("%[(.-)%]") or ""
 				end
 				name = Clean(name)
-				if name == "" then -- not loaded yet, right after a reload
-					name = "Item " .. itemID
+				if name == "" then -- not loaded yet, right after a reload: the data's or the game's name
+					name = ns.ItemName(itemID) or ""
 				end
 				local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
 				local classID = select(6, C_Item.GetItemInfoInstant(itemID))
 				local isQuestItem = questInfo.isQuestItem or questInfo.questID ~= nil or classID == QUEST_ITEM_CLASS
-				local activeQuest = FindActiveQuest(itemID, name, isQuestItem, wanted)
-				if isQuestItem or activeQuest then
+				local activeQuest = name ~= "" and FindActiveQuest(itemID, name, isQuestItem, wanted)
+				if name ~= "" and (isQuestItem or activeQuest) then -- an unnamed one waits for the next reading
 					if activeQuest then
 						local known = Memory().itemQuests
 						known[itemID] = known[itemID] or {}

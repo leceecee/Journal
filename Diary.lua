@@ -52,7 +52,7 @@ local function Matches(day)
 	local record = day.record or {}
 	local quests = {}
 	for _, questID in ipairs(record.quests or {}) do
-		table.insert(quests, (ns.QuestTitle(questID)))
+		table.insert(quests, (ns.QuestTitle(questID)) or "")
 	end
 	return ns.Matches(search, date("%A %d %B", day.time), ns.DayText(day), record.note or "", table.concat(quests, " "),
 		table.concat(record.zones or {}, " "), table.concat(Names(record.treasures), " "), table.concat(Names(record.bosses), " "), table.concat(Names(record.recipes), " "))
@@ -228,11 +228,13 @@ local function ShowDay(day, isToday)
 					table.insert(paid, BreakUpLargeNumbers(quest.xp) .. " xp")
 				end
 				local entry = ns.QuestEntry(quest.id, "done", table.concat(paid, ", "))
-				entry.dim = false
-				if quest.count > 1 then
-					entry.right = "x" .. quest.count
+				if entry then
+					entry.dim = false
+					if quest.count > 1 then
+						entry.right = "x" .. quest.count
+					end
+					Add(quests, entry)
 				end
-				Add(quests, entry)
 			end
 		end
 	end

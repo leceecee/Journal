@@ -268,8 +268,10 @@ local function AddPursuits(entries)
 			if item.kind == "chains" and chain and chain.key == item.key then
 				nested[questID] = true
 				local entry = ns.QuestEntry(questID)
-				entry.indent = 1
-				Add(entries, entry)
+				if entry then
+					entry.indent = 1
+					Add(entries, entry)
+				end
 			end
 		end
 	end

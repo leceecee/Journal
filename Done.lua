@@ -128,13 +128,15 @@ local function AddLately(entries)
 		for at = #quests, 1, -1 do
 			local questID = quests[at]
 			local title, level = ns.QuestTitle(questID)
-			table.insert(rows, {
-				texture = QUEST_ICON, name = title,
-				sub = (index == #days and "Today" or date("%A %d %B", day.time)) .. ((level or 0) > 0 and (", level %d"):format(level) or ""),
-				onClick = function()
-					ns.OpenQuest(questID)
-				end,
-			})
+			if title then -- one the game has not named yet comes in when it answers
+				table.insert(rows, {
+					texture = QUEST_ICON, name = title,
+					sub = (index == #days and "Today" or date("%A %d %B", day.time)) .. ((level or 0) > 0 and (", level %d"):format(level) or ""),
+					onClick = function()
+						ns.OpenQuest(questID)
+					end,
+				})
+			end
 		end
 	end
 	if #rows > 0 then

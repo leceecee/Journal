@@ -97,7 +97,8 @@ function ns.Marks()
 		if spot and spot.places[1] then
 			local about = spot.title
 			if mark.kind == "quest" then
-				about = spot.title .. " for " .. ns.QuestTitle(mark.key)
+				local title = ns.QuestTitle(mark.key)
+				about = title and (spot.title .. " for " .. title) or spot.title
 			end
 			table.insert(entries, {
 				id = "mark:" .. KeyOf(mark), isMark = true, state = "spot", icon = spot.icon, title = about, name = spot.name,

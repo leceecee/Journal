@@ -303,8 +303,11 @@ local function CreateLeadRow(pane)
 			for _, line in ipairs(mats.lines) do
 				local isShort = line.have < line.need
 				local r, g, b = isShort and 1 or 0.6, isShort and 0.4 or 1, isShort and 0.35 or 0.6
-				GameTooltip:AddDoubleLine(("%d/%d %s"):format(math.min(line.have, line.need), line.need, ns.LoreItemName(line.id)),
-					line.cost and ns.Money(line.cost) or "no price", r, g, b, 1, 1, 1)
+				local name = ns.LoreItemName(line.id) -- nil only while the game loads it: the next look has it
+				if name then
+					GameTooltip:AddDoubleLine(("%d/%d %s"):format(math.min(line.have, line.need), line.need, name),
+						line.cost and ns.Money(line.cost) or "no price", r, g, b, 1, 1, 1)
+				end
 			end
 			if mats.cost then
 				GameTooltip:AddDoubleLine(("With your materials (+%d%%)"):format(mats.markup), ns.Money(mats.cost), 1, 0.82, 0, 1, 1, 1)
