@@ -1193,7 +1193,7 @@ SlashCmdList.JOURNAL = function(message)
 	local wasShown = book:IsShown()
 	if not wasShown then
 		book:Show()
-		SelectView(VIEWS.journal)
+		SelectView(text == "" and view or VIEWS.journal) -- opened plainly: back to the page it was on
 	end
 	if text == "full" then
 		ToggleFullScreen()

@@ -35,7 +35,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 25. .toc metadata: Author, X-License, X-Curse-Project-ID; PortalShop listed (*project ID left out until known; PortalShop kept: its saved takings are read*)
 - [x] 26. NOTICE.md refers to files that aren't there; NorgannonDB has no link
 - [ ] 27. The book shrinks to about 78% at the default UI scale (check in game)
-- [ ] 28. The quest log key always opens Today, not the last page
+- [x] 28. The quest log key always opens Today, not the last page
 - [ ] 29. Saved data has no version and grows forever (*versioning is skipped*)
 - [ ] 30. Trainer windows can attach a recipe to the wrong one of two with the same name
 - [ ] 31. Recipes the game doesn't have are counted in "You know X of Y"
