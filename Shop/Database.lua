@@ -39,7 +39,6 @@ local DEFAULTS = {
 		adServices = true,
 		adGeneral = false,
 		adYell = false,
-		autoAd = false, -- adverts are a choice too
 		declineInvites = true,
 		retryBusy = false, -- one invite; someone in another group whispers again when free
 		paidSound = true,

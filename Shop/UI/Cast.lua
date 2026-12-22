@@ -12,33 +12,15 @@ local Cast = ns.addon:NewModule("CastButton", "AceEvent-3.0")
 ns.CastButton = Cast
 
 local CAST_NAME = "JournalShopCastButton"
-local MARK_NAME = "JournalShopMarkButton"
 local MARK_MACRO = "/tm [@player] "
 local USE_SCROLL = "/use [@%s] item:%d"
 local RAID_MARK = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 
-local KEEP_KEYS = { PRINTSCREEN = true, BUTTON1 = true, BUTTON2 = true }
-local PLAIN_KEYS = {
-	"SPACE", "ENTER", "ESCAPE", "UP", "DOWN", "LEFT", "RIGHT", "MOUSEWHEELUP", "MOUSEWHEELDOWN",
-	"TAB", "BACKSPACE", "DELETE", "INSERT", "HOME", "END", "PAGEUP", "PAGEDOWN", "MINUS", "EQUALS",
-	"LSHIFT", "RSHIFT", "LCTRL", "RCTRL", "LALT", "RALT", "CAPSLOCK",
-}
-for code = string.byte("A"), string.byte("Z") do
-	PLAIN_KEYS[#PLAIN_KEYS + 1] = string.char(code)
-end
-for digit = 0, 9 do
-	PLAIN_KEYS[#PLAIN_KEYS + 1] = tostring(digit)
-	PLAIN_KEYS[#PLAIN_KEYS + 1] = "NUMPAD" .. digit
-end
-for f = 1, 12 do
-	PLAIN_KEYS[#PLAIN_KEYS + 1] = "F" .. f
-end
-
 Cast.NAME = CAST_NAME
 Cast.RAID_MARK = RAID_MARK
 
-local owner, button, markButton
-local appliedCast, armedMark, castMarks, castPickup
+local owner, button
+local appliedCast, castMarks, castPickup
 
 local function markMacro()
 	return MARK_MACRO .. ns.db.profile.markIcon
@@ -126,64 +108,6 @@ local function clicked()
 	ns.Changed()
 end
 
-local function markKeys()
-	local castKey = ns.db.profile.castKey
-	local keys, seen = {}, {}
-	local function add(key)
-		if type(key) == "string" and key ~= "" and not KEEP_KEYS[key] and key ~= castKey and not seen[key] then
-			seen[key] = true
-			keys[#keys + 1] = key
-		end
-	end
-	for _, key in ipairs(PLAIN_KEYS) do
-		add(key)
-	end
-	for i = 1, GetNumBindings() do
-		local _, _, first, second = GetBinding(i)
-		add(first)
-		add(second)
-	end
-	return keys
-end
-
-local function applyMarkKeys()
-	if not markButton then
-		return
-	end
-	local wanted = ns.Group:NeedsMark() and ns.db.profile.markIcon or nil
-	if wanted == armedMark then
-		return
-	end
-	ns.Secure.Run("mark", function()
-		ClearOverrideBindings(markButton)
-		markButton:SetAttribute("macrotext", wanted and (MARK_MACRO .. wanted) or nil)
-		if wanted then
-			for _, key in ipairs(markKeys()) do
-				SetOverrideBindingClick(markButton, true, key, MARK_NAME, "LeftButton")
-			end
-		end
-		armedMark = wanted
-	end)
-end
-
-local function buildMarkButton()
-	local mark = CreateFrame("Button", MARK_NAME, UIParent, "SecureActionButtonTemplate")
-	mark:SetSize(1, 1)
-	mark:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
-	mark:EnableMouse(false)
-	mark:SetAttribute("type", "macro")
-	mark:RegisterForClicks("AnyDown", "AnyUp")
-	mark:HookScript("PostClick", function(_, _, down)
-		if down then
-			return
-		end
-		ns.Group:MarkSent()
-		applyMarkKeys()
-		ns.Changed()
-	end)
-	return mark
-end
-
 -- The cast key works while Journal's shop window is open, as PortalShop's did with its window.
 function Cast:ApplyKey()
 	if not owner then
@@ -205,12 +129,15 @@ end
 function Cast:Attach(window, castButton)
 	owner, button = window, castButton
 	button:HookScript("PostClick", function(self, _, down)
-		if down or self:GetAttribute("type") ~= "macro" then
+		if down then
+			return
+		end
+		ns.Group:FlushKicks() -- served customers leave on your own press of the cast key or button
+		if self:GetAttribute("type") ~= "macro" then
 			return
 		end
 		clicked()
 	end)
-	markButton = markButton or buildMarkButton()
 	applyCast()
 end
 
@@ -302,5 +229,4 @@ function Cast:Refresh()
 end
 
 function Cast:OnEnable()
-	self:RegisterMessage(ns.CHANGED, applyMarkKeys)
 end

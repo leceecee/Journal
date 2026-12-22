@@ -766,7 +766,7 @@ function Window:Refresh()
 	local footer = self.footer
 	local chosen = self:HasAdvert() and shop.Lines.AdsChosen()
 	footer.ad:SetShown(chosen)
-	footer.post:SetShown(chosen and shop.db.profile.autoAd ~= true)
+	footer.post:SetShown(chosen)
 	if chosen then
 		local short, long, adTone = shop.Lines.AdState()
 		footer.ad:SetText(short)

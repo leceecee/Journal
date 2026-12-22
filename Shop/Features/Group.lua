@@ -356,6 +356,5 @@ function Group:OnEnable()
   self:RegisterEvent("RAID_TARGET_UPDATE", ns.Changed)
   self:RegisterMessage(ns.PORTAL_OPENED, "OnPortalOpened")
   self:RegisterMessage(ns.OPEN_CHANGED, "OnOpenChanged")
-  self:RegisterMessage(ns.INPUT, function() self:FlushKicks() end)
   self:ScheduleRepeatingTimer("Tick", TICK_EVERY)
 end

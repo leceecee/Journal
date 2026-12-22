@@ -10,10 +10,7 @@ Ads.GAP_MIN = 30
 Ads.GAP_DEFAULT = 60
 Ads.lastPostedAt = -1000
 
-local RETRY = 10
-
 local posted = 0
-local triedAt = -1000
 
 function Ads:LastPostedAt()
   return self.lastPostedAt
@@ -29,11 +26,6 @@ end
 
 function Ads:ReadyIn()
   return math.max(0, math.ceil(self:Gap() - (GetTime() - self.lastPostedAt)))
-end
-
-function Ads:AutoArmed()
-  return ns.Session:IsOpen() and ns.db.profile.autoAd == true and self:ReadyIn() == 0 and not ns.Portals:Paused()
-    and not ns.Pickup:OnTrip()
 end
 
 local function channelKey(name)
@@ -106,14 +98,3 @@ function Ads:Advertise(quiet)
   return true
 end
 
-function Ads:OnInput()
-  if not self:AutoArmed() then return end
-  local now = GetTime()
-  if now - triedAt < RETRY then return end
-  triedAt = now
-  self:Advertise(true)
-end
-
-function Ads:OnEnable()
-  self:RegisterMessage(ns.INPUT, "OnInput")
-end

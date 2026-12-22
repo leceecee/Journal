@@ -175,7 +175,7 @@ Settings.CUSTOMERS = {
 Settings.GROUP = {
   { key = "autoRaid", text = L["Turn the group into a raid when it is full"] },
   { key = "markSelf", text = L["Put a raid mark on yourself in a group"], hint = L["So customers can find you in a crowd."] },
-  { key = "autoKick", text = L["Remove served customers on your next key press"], hint = L["Your key, below: the game lets a group change only on a key press."] },
+  { key = "autoKick", text = L["Remove served customers on your next cast"], hint = L["When you next press your cast key or the cast button: the game lets a group change only on a press."] },
   {
     key = "pickUp", text = L["Pick up people from other cities"],
     hint = L["They pay the pickup price. Your key takes you to their inn with a Scroll of Liminal Passage."],
@@ -342,7 +342,6 @@ Settings.MESSAGES = {
 
 Settings.ADS = {
   { key = "adYell", text = L["Yell it too"], hint = L["Everyone around you hears it. Yell spam gets reported fast."] },
-  { key = "autoAd", text = L["Repeat the ad on your next key press"] },
   {
     key = "adPickup", text = L["Mention pickups in your ads"],
     hint = L["Only while Pick up people from other cities is on and a scroll is in your bags."],

@@ -310,7 +310,7 @@ function PAGES.ads(entries)
 	local shop = ns.Shop
 	local Settings, profile, Ads = shop.Settings, shop.db.profile, shop.Ads
 	Add(entries, { title = "Adverts" })
-	Add(entries, { text = "An advert goes out only when you press Post ad in the Services window, or on your next key press when Repeat is on: the game allows nothing else. It goes to the channels turned on here.", faded = true })
+	Add(entries, { text = "An advert goes out only when you press Post ad in the Services window. It goes to the channels turned on here.", faded = true })
 	Add(entries, { heading = "Your advert" })
 	Field(entries, "Text", Ads:Text(), "Your advert (empty: the usual one, with your portals and price):",
 		Settings.SetAdText)

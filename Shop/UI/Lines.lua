@@ -229,12 +229,6 @@ function Lines.AdState()
 	if open and ns.Pickup:OnTrip() then
 		return L["Ads paused"], L["Ads wait until you are back"], "dim"
 	end
-	if ns.Ads:AutoArmed() then
-		return L["Ad on next key"], L["Ad goes out on your next key press"], "accent"
-	end
-	if ns.db.profile.autoAd and not open then
-		return L["Ads wait"], L["Ads start when the shop is open"], "dim"
-	end
 	return L["Ready to post"], L["Ready to advertise"], "soft"
 end
 

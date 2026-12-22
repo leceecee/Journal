@@ -30,21 +30,6 @@ function Secure:PLAYER_REGEN_ENABLED()
   if #names > 0 then ns.Changed() end
 end
 
-local function input()
-  ns.addon:SendMessage(ns.INPUT)
-end
-
-local function listen()
-  local listener = CreateFrame("Frame", "PortalShopInput", UIParent)
-  listener:SetScript("OnKeyDown", input)
-  Secure.Run("input", function()
-    listener:SetPropagateKeyboardInput(true)
-    listener:EnableKeyboard(true)
-  end)
-  WorldFrame:HookScript("OnMouseDown", input)
-end
-
 function Secure:OnEnable()
   self:RegisterEvent("PLAYER_REGEN_ENABLED")
-  listen()
 end
