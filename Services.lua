@@ -102,11 +102,11 @@ end
 -- key, spell, the names players use, and short names that only count after "to" or a portal word.
 local PORTALS = {
 	{ key = "stormwind", name = "Stormwind", spell = 10059, words = Set("stormwind stormwin sw") },
-	{ key = "ironforge", name = "Ironforge", spell = 11416, words = Set("ironforge ironforg forge"), weak = Set("if") },
-	{ key = "darnassus", name = "Darnassus", spell = 11419, words = Set("darnassus darnasus darna darn") },
-	{ key = "orgrimmar", name = "Orgrimmar", spell = 11417, words = Set("orgrimmar orgrimar ogrimmar orgri ogri ogrim org ogg og") },
+	{ key = "ironforge", name = "Ironforge", spell = 11416, words = Set("ironforge ironforg"), weak = Set("if forge") },
+	{ key = "darnassus", name = "Darnassus", spell = 11419, words = Set("darnassus darnasus darna"), weak = Set("darn") },
+	{ key = "orgrimmar", name = "Orgrimmar", spell = 11417, words = Set("orgrimmar orgrimar ogrimmar orgri ogri ogrim org ogg"), weak = Set("og") },
 	{ key = "undercity", name = "Undercity", spell = 11418, words = Set("undercity uc") },
-	{ key = "thunderbluff", name = "Thunder Bluff", spell = 11420, words = Set("thunderbluff thunder bluff tb") },
+	{ key = "thunderbluff", name = "Thunder Bluff", spell = 11420, words = Set("thunderbluff tb"), weak = Set("thunder bluff") },
 }
 ns.SERVICE_PORTALS = PORTALS
 
@@ -641,8 +641,7 @@ local function ShopSetting(key)
 end
 
 local function CanInvite(name)
-	local inInstance = IsInInstance and IsInInstance()
-	if inInstance or InCombatLockdown() then
+	if ns.Shop.ServiceBusy() then
 		return false, "busy"
 	elseif UnitInParty(name) or UnitInRaid(name) then
 		return false, "in your group"
@@ -651,7 +650,7 @@ local function CanInvite(name)
 	elseif IsInGroup() and not UnitIsGroupLeader("player") then
 		return false, "not your group to invite to"
 	elseif not IsInRaid() and GetNumGroupMembers() >= 5 then
-		if ShopSetting("autoRaid") and ns.Shop.MakeRaid then -- Turn the group into a raid when it is full
+		if ShopSetting("autoRaid") and ns.Shop.GroupIsCustomers() then -- a full group of customers becomes a raid
 			ns.Shop.MakeRaid()
 		end
 		return false, "group full"
@@ -950,6 +949,11 @@ end
 
 ns.ServiceCustomers = function()
 	return customers
+end
+
+-- Someone in your group who came for a service: a full group of them may become a raid.
+ns.IsServiceCustomer = function(name)
+	return customers[Short(name)] ~= nil
 end
 
 local listener = CreateFrame("Frame")

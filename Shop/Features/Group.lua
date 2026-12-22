@@ -54,16 +54,24 @@ local function holdInvite(customer)
   Customers:SetStatus(customer, "queued")
 end
 
+-- Said once, not on every pass of the queue.
+local lastNotice, lastNoticeAt = nil, 0
+local function notifyOnce(text, kind)
+  if text == lastNotice and GetTime() - lastNoticeAt < 60 then return end
+  lastNotice, lastNoticeAt = text, GetTime()
+  ns.Notify(text, kind)
+end
+
 local function noRoom(customer, state)
   Customers:SetStatus(customer, "queued")
   if state == "follower" then
-    ns.Notify(L["You are not the group leader, so nobody can be invited."], "bad")
-  elseif state == "partyFull" and ns.db.profile.autoRaid then
-    if IsInGroup() then ns.MakeRaid() end
+    notifyOnce(L["You are not the group leader, so nobody can be invited."], "bad")
+  elseif state == "partyFull" and ns.db.profile.autoRaid and IsInGroup() and ns.GroupIsCustomers() then
+    ns.MakeRaid()
   elseif state == "partyFull" then
-    ns.Notify(L["Group is full. Make room or turn on raids in Options."], "warn")
+    notifyOnce(L["Group is full. Make room or turn on raids in Options."], "warn")
   else
-    ns.Notify(L["Raid is full. Make room to invite more."], "warn")
+    notifyOnce(L["Raid is full. Make room to invite more."], "warn")
   end
 end
 
@@ -83,6 +91,10 @@ end
 
 function Group:Invite(customer, manual)
   if not ns.Session:IsOpen() then return false end
+  if not manual and ns.ServiceBusy() then
+    Customers:SetStatus(customer, "queued") -- invited once you are out of the dungeon or the fight
+    return false
+  end
   if not manual and self:MustPayFirst(customer) then
     if customer.status ~= "payfirst" then self:AskPayFirst(customer) end
     return false

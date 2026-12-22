@@ -196,6 +196,10 @@ function Chat:OnWhisper(msg)
     log("whisper", msg.sender, msg.text, L["ignored: sender is a mage"])
     return
   end
+  if not customer and not parsed.portal and not parsed.supply and ns.IsKnownPlayer(msg.guid) then
+    log("whisper", msg.sender, msg.text, L["ignored: a friend or guild member, no portal asked for"])
+    return
+  end
   if parsed.summon then return summonWhisper(customer, msg) end
   if customer then ns.Pickup:Heard(customer) end
   if parsed.supply and (supplyOnly(parsed) or not portals) then
@@ -243,10 +247,12 @@ local function answerInvite(sender)
   ns.Changed()
 end
 
-function Chat:PARTY_INVITE_REQUEST(_, sender)
+function Chat:PARTY_INVITE_REQUEST(_, sender, ...)
   if not ns.Session:IsOpen() or not ns.db.profile.declineInvites or not ns.Portals:Any() then return end
   sender = ns.Text(sender)
   if not sender then return end
+  if ns.IsKnownPlayer(select(6, ...)) then return end -- a friend's or guildmate's invite is theirs to answer
+  if not Customers:Find(ns.Key(sender)) then return end -- only someone who already asked for a portal
   ns.DeclineInvite()
   C_Timer.After(INVITE_WAIT, function() answerInvite(sender) end)
 end

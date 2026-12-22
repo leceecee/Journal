@@ -102,6 +102,20 @@ function ns.ClassOf(guid)
   return ok and ns.Text(class) or nil
 end
 
+-- A friend, Battle.net friend or guild member: someone who whispers for other reasons, so only a plain
+-- request (a portal word, or water or food asked for) makes them a customer.
+function ns.IsKnownPlayer(guid)
+  if ns.IsSecret(guid) or type(guid) ~= "string" or guid == "" then return false end
+  local function Ask(check)
+    local ok, yes = pcall(check, guid)
+    return ok and yes and not ns.IsSecret(yes) and true or false
+  end
+  return (C_FriendList and C_FriendList.IsFriend and Ask(C_FriendList.IsFriend))
+    or (IsGuildMember and Ask(IsGuildMember))
+    or (C_BattleNet and C_BattleNet.GetGameAccountInfoByGUID and Ask(C_BattleNet.GetGameAccountInfoByGUID))
+    or false
+end
+
 function ns.IsNearby(guid)
   if not UnitTokenFromGUID or ns.IsSecret(guid) or type(guid) ~= "string" or guid == "" then return false end
   local ok, unit = pcall(UnitTokenFromGUID, guid)
@@ -355,6 +369,24 @@ end
 function ns.Uninvite(name)
   if ns.Rehearse("remove " .. tostring(name) .. " from the group") then return end
   pcall(party("UninviteUnit"), name)
+end
+
+-- The shop and the crafts stand still inside dungeons, raids and battlegrounds, and during a fight.
+function ns.ServiceBusy()
+  local inside = IsInInstance and IsInInstance()
+  return (inside == true) or InCombatLockdown() or false
+end
+
+-- A full party becomes a raid only when everyone else in it came to buy: never a group of friends.
+function ns.GroupIsCustomers()
+  for index = 1, GetNumSubgroupMembers() do
+    local name = UnitName("party" .. index)
+    if ns.IsSecret(name) or type(name) ~= "string" then return false end
+    local isCustomer = ns.Customers:Find(ns.Key(name)) ~= nil
+      or (journal.IsServiceCustomer and journal.IsServiceCustomer(name))
+    if not isCustomer then return false end
+  end
+  return true
 end
 
 function ns.MakeRaid()
