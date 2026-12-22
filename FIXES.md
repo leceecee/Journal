@@ -54,4 +54,4 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 42. Duplicated helpers and misplaced comments (*merging helpers is skipped*; comments fixed)
 - [x] 43. Text size not applied to search suggestions and tabs
 - [x] 44. "Recipe: Recipe:", "Level 0" placeholders, a checkmark used for chest loot
-- [ ] 45. Items with the same name can't be told apart
+- [x] 45. Items with the same name can't be told apart

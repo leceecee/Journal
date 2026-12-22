@@ -588,6 +588,9 @@ local function Names(kind)
 			end
 			table.insert(list, { id, searched:lower() })
 		end
+		table.sort(list, function(a, b) -- by ID: of two with one name, the same one always comes first
+			return a[1] < b[1]
+		end)
 		names[kind] = list
 	end
 	return names[kind]
@@ -668,6 +671,19 @@ function ns.SuggestSearch(text)
 		table.insert(words, word)
 	end
 	return changed and table.concat(words, " ") or nil
+end
+
+-- The IDs of every item with this name, lowest first (328 names are shared: Insignia of the Horde).
+local named
+function ns.ItemsNamed(name)
+	if not named then
+		named = {}
+		for _, candidate in ipairs(Names("item")) do
+			named[candidate[2]] = named[candidate[2]] or {}
+			table.insert(named[candidate[2]], candidate[1])
+		end
+	end
+	return named[tostring(name):lower()] or {}
 end
 
 function ns.ItemByName(name)

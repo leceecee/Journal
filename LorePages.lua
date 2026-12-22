@@ -270,7 +270,7 @@ end
 
 local SUB = {}
 
-function SUB.item(entry)
+local function ItemSub(entry)
 	local recipeID = ns.RecipesFor("teaches", entry.id)[1]
 	if recipeID then
 		return "Teaches " .. ns.CRAFTS[ns.Lore("recipe", recipeID).skill]
@@ -280,6 +280,34 @@ function SUB.item(entry)
 		return ("%s, needs level %d"):format(quality, entry.needs)
 	end
 	return entry.level > 1 and ("%s, item level %d"):format(quality, entry.level) or quality .. " item"
+end
+
+-- An item that shares its name with others (Insignia of the Horde) says what tells it apart:
+-- its item level and the level it needs, and its ID when even those are the same.
+local function TwinSub(entry)
+	local text = ItemSub(entry)
+	if entry.level > 1 and not text:find("item level", 1, true) then
+		text = ("%s, item level %d"):format(text, entry.level)
+	end
+	if entry.needs > 1 and not text:find("needs level", 1, true) then
+		text = ("%s, needs level %d"):format(text, entry.needs)
+	end
+	return text
+end
+
+function SUB.item(entry)
+	local twins = ns.ItemsNamed(entry.name)
+	if #twins < 2 then
+		return ItemSub(entry)
+	end
+	local text = TwinSub(entry)
+	for _, id in ipairs(twins) do
+		local other = id ~= entry.id and ns.LoreItem(id)
+		if other and TwinSub(other) == text then
+			return ("%s, item ID %d"):format(text, entry.id)
+		end
+	end
+	return text
 end
 
 function SUB.creature(entry)
