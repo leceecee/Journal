@@ -959,9 +959,10 @@ end
 local listener = CreateFrame("Frame")
 listener:SetScript("OnEvent", function(_, event, ...)
 	if event == "PLAYER_ENTERING_WORLD" then
-		local isLogin = ...
-		if isLogin then
-			Mine().on = {} -- every service starts off: nothing is answered until you say so
+		local isLogin, isReload = ...
+		if isLogin or isReload then
+			Mine().on = {} -- every service starts off, after a reload too: nothing is answered until you say so
+			SyncShop()
 		end
 	elseif event == "CHAT_MSG_CHANNEL" or event == "CHAT_MSG_SAY" or event == "CHAT_MSG_YELL" or event == "CHAT_MSG_WHISPER" then
 		local text, sender, _, _, _, _, _, _, channel = ...

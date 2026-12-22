@@ -86,14 +86,14 @@ function Ads:Advertise(quiet)
   if self:ReadyIn() > 0 then return false end
   if ns.Portals:Paused() then return refuse(quiet, L["A portal is open. Ads wait until it closes."], "warn") end
   if ns.Pickup:OnTrip() then return refuse(quiet, L["You are on a pickup. Ads wait until you are back."], "warn") end
-  local can, why = ns.Session:CanOpen()
-  if not can then return refuse(quiet, why, "bad") end
+  if not ns.Session:IsOpen() then -- an advert never opens the shop: the service is switched on first
+    return refuse(quiet, L["Open your shop first: an advert brings customers to it."], "warn")
+  end
   if post(self:Text()) == 0 then
     return refuse(quiet, L["No channel to advertise in. Trade is only joined inside a city."], "bad")
   end
   self.lastPostedAt = GetTime()
   posted = posted + 1
-  if not ns.Session:IsOpen() then ns.Session:SetOpen(true) end
   ns.Changed()
   return true
 end

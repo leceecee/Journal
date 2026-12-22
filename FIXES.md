@@ -12,7 +12,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 6. Recipe sources: vendors listed as droppers, recipes from chests lost, quest-reward recipes "unknown"
 
 ## Major
-- [ ] 7. Services after /reload: switches on, shop closed; "Post ad" can open the shop while Portals is off
+- [x] 7. Services after /reload: switches on, shop closed; "Post ad" can open the shop while Portals is off
 - [ ] 8. Whisper text stored with every service off, with no age limit and no way to clear it
 - [ ] 9. Journal still presents itself as PortalShop (network name, update message, settings import)
 - [ ] 10. Two request engines with different safety rules (*the merge is skipped*; both get the same checks)
