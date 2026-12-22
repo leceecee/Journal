@@ -34,7 +34,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 ## Minor
 - [x] 25. .toc metadata: Author, X-License, X-Curse-Project-ID; PortalShop listed (*project ID left out until known; PortalShop kept: its saved takings are read*)
 - [x] 26. NOTICE.md refers to files that aren't there; NorgannonDB has no link
-- [ ] 27. The book shrinks to about 78% at the default UI scale (check in game)
+- [x] 27. The book shrinks to about 78% at the default UI scale (check in game)
 - [x] 28. The quest log key always opens Today, not the last page
 - [ ] 29. Saved data has no version and grows forever (*versioning is skipped*)
 - [x] 30. Trainer windows can attach a recipe to the wrong one of two with the same name
@@ -66,6 +66,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 52. A quest's header lowercased names in its reason ("only during hallow's end"): only the first word is lowercased now.
 - [x] 53. A category of only repeatable quests (Reputation: the Commendation Signets) read "Level 0, 0/0 done": it shows their level and "Repeatable".
 - [x] 54. A giver standing in many towns (the Wonderform Operator) was named by the first listed, Dun Morogh for a Horde mage. Places and "nearest first" lists now go by real distance from you: Winter's Presents says Durotar.
+- [x] 55. Winter Veil presents showed only under the Ironforge tree and as available before any present is out. QuestieDB and cMaNGOS put them under the Orgrimmar tree too; cMaNGOS spawns them in the "Winter Veil: Gifts" event (a game event forever-db confirms), from December 25, 16:00, for 195 hours. The same rule marks Midsummer's flame-stealing quests. The game's own holiday dates still come first.
 - [x] 49. Children's Week (172, 1468) showed as available all year. No source marks it as an event quest, so a quest named exactly as a holiday in the game's holiday table is now that holiday's.
 
 ## For the game session (after all fixes)
