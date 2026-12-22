@@ -44,7 +44,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 34. Hunters told "You know it" for ranks only an old pet had
 - [x] 35. Quests matched to creatures by name
 - [x] 36. The killing blow can come from the previous death
-- [ ] 37. No packaging script; the in-game probe for game data isn't kept
+- [x] 37. No packaging script; the in-game probe for game data isn't kept
 - [ ] 38. CurseForge description errors (abandon/share, bank, Goldwright, Today list)
 - [ ] 39. Satchel's Quest items and Leftovers use the old list; a raid with no quests leaves an empty page
 
