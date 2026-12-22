@@ -7,6 +7,7 @@ local Log = {}
 ns.Log = Log
 
 local LOG_MAX = 300
+local LOG_DAYS = 30 -- older lines are forgotten
 local LOG_TEXT = 140
 local REPEAT_WINDOW = 600
 local CLOCK = "%H:%M:%S"
@@ -30,10 +31,14 @@ function Log.Add(where, sender, message, result)
     return
   end
   list[#list + 1] = { at = date(CLOCK), stamp = now, where = where, from = sender, text = text, result = result }
-  while #list > LOG_MAX do table.remove(list, 1) end
+  while #list > LOG_MAX or (list[1].stamp and now - list[1].stamp > LOG_DAYS * 86400) do table.remove(list, 1) end
   if (where == "chat" or where == "whisper") and journal.NoteShopResult then
     pcall(journal.NoteShopResult, sender, result) -- Journal: the word under "Asked for lately"
   end
+end
+
+function Log.Clear()
+  wipe(ns.db.global.log)
 end
 
 function Log.Entries()

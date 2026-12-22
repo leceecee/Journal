@@ -172,7 +172,7 @@ function ns.RequestEntry(request)
 		onEnter = function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(request.from)
-			GameTooltip:AddLine(request.text, 1, 1, 1, true)
+			GameTooltip:AddLine(request.text ~= "" and request.text or "In a whisper: its words are not kept.", 1, 1, 1, true)
 			GameTooltip:Show()
 		end,
 	}

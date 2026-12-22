@@ -1,8 +1,9 @@
 -- Services: what this character sells (portals, water and food, enchants, crafted goods), the people
 -- who ask for them in chat, and what that earns. A request is only answered when it names something
--- this character can really provide right now, and only with a party invite: Journal never whispers,
--- never advertises and never answers in chat. What people ask for that you cannot do yet is counted,
--- so you know which recipes would sell. Nothing listens for invites until you turn a service on.
+-- this character can really provide right now, with a party invite. Crafts are answered only with the
+-- invite; the portal shop (Shop/) whispers and advertises only as its settings allow, all off at first.
+-- What people ask for that you cannot do yet is counted, so you know which recipes would sell; the
+-- words of whispers are never kept. Nobody is invited until you turn a service on.
 local _, ns = ...
 
 local ENCHANTING = 333
@@ -12,6 +13,7 @@ local QUIET_AFTER_DECLINE = 1800
 local CUSTOMER_TIME = 3600 -- a trade within this long after asking is a sale
 local ASK_AGAIN = 6 * 3600 -- the same person asking again within this long is not counted again
 local MAX_RECENT, MAX_SALES = 40, 400
+local KEEP_HEARD = 30 * 86400 -- requests heard are forgotten after a month
 
 -- Words
 
@@ -583,8 +585,41 @@ function ns.RecentRequests()
 	return Account().recent
 end
 
-local function Count(request, sender, text, result)
+-- What was heard, older than a month, goes: names of askers and lines of chat are not kept for good.
+local function ForgetOld(account, now)
+	for index = #account.recent, 1, -1 do
+		if now - (account.recent[index].at or 0) > KEEP_HEARD then
+			table.remove(account.recent, index)
+		end
+	end
+	for _, demand in pairs(account.demand) do
+		for name, at in pairs(demand.asked or {}) do
+			if now - at > ASK_AGAIN then
+				demand.asked[name] = nil
+			end
+		end
+		if now - (demand.last or 0) > KEEP_HEARD then
+			demand.phrase = nil
+		end
+	end
+end
+
+-- Forget every request heard and the shop's log (the Requests heard page).
+function ns.ForgetRequests()
+	local account = Account()
+	account.recent = {}
+	for _, demand in pairs(account.demand) do
+		demand.asked, demand.phrase = {}, nil
+	end
+	if ns.Shop and ns.Shop.Log and ns.Shop.Log.Clear then
+		ns.Shop.Log.Clear()
+	end
+end
+
+-- isWhisper: a private line is counted, but its words are never saved.
+local function Count(request, sender, text, result, isWhisper)
 	local account, now = Account(), time()
+	text = isWhisper and "" or text:sub(1, 120)
 	local demand = account.demand[request.key]
 	if not demand then
 		demand = { name = request.name, service = request.service, skill = request.skill, recipe = request.recipe and request.recipe.id, count = 0, asked = {} }
@@ -593,12 +628,11 @@ local function Count(request, sender, text, result)
 	if not demand.asked[sender] or now - demand.asked[sender] > ASK_AGAIN then
 		demand.count = demand.count + 1
 	end
-	demand.asked[sender], demand.last, demand.phrase = now, now, text:sub(1, 120)
-	for name, at in pairs(demand.asked) do -- only the recent askers are kept
-		if now - at > ASK_AGAIN then
-			demand.asked[name] = nil
-		end
+	demand.asked[sender], demand.last = now, now
+	if text ~= "" then
+		demand.phrase = text
 	end
+	ForgetOld(account, now)
 	-- One line per person and thing: a repeated yell moves its line to the top.
 	for index = #account.recent, 1, -1 do
 		local old = account.recent[index]
@@ -606,7 +640,7 @@ local function Count(request, sender, text, result)
 			table.remove(account.recent, index)
 		end
 	end
-	table.insert(account.recent, 1, { at = now, from = sender, name = request.name, service = request.service, result = result, text = text:sub(1, 120) })
+	table.insert(account.recent, 1, { at = now, from = sender, name = request.name, service = request.service, result = result, text = text })
 	for index = #account.recent, MAX_RECENT + 1, -1 do
 		account.recent[index] = nil
 	end
@@ -818,7 +852,7 @@ function ns.HearRequest(sender, text, isWhisper, where, guid)
 				result = why or "failed"
 			end
 		end
-		Count(request, name, text, result)
+		Count(request, name, text, result, isWhisper)
 		if ns.RefreshServices then
 			ns.RefreshServices()
 		end

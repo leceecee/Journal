@@ -512,6 +512,15 @@ function PAGES.requests(entries)
 		Add(entries, ns.RequestEntry(request))
 	end
 	local list = ns.SellsShop() and shop.Log.Entries() or {}
+	if #recent > 0 or #list > 0 then
+		Add(entries, {
+			icon = "common-icon-redx", name = "Forget everything heard",
+			sub = "Who asked, what they said, and your shop's log. Anything older than a month is forgotten anyway.",
+			onClick = function()
+				AskSure("Forget every request heard and your shop's log? This cannot be undone.", ns.ForgetRequests)
+			end,
+		})
+	end
 	if #list > 0 then
 		Add(entries, { heading = "Whispers and trades of your portal shop" })
 	end
