@@ -117,13 +117,16 @@ function ns.HasReadBeastTraining()
 	return next(Taught()) ~= nil
 end
 
--- The best rank of an ability this hunter can teach: what Beast Training lists, and what any pet of theirs knows.
+-- The best rank of an ability this hunter can teach. Beast Training lists exactly that, so once it
+-- has been read it alone says; a pet can know ranks its hunter never learned (a fresh tame, or one
+-- since abandoned). Until then the pet out now is the only hint.
 function ns.KnownPetRank(name)
-	local best = Taught()[name] or 0
-	for _, pet in pairs(JournalCharDB and JournalCharDB.pets or {}) do
-		best = math.max(best, pet.spells and pet.spells[name] or 0)
+	if ns.HasReadBeastTraining() then
+		return Taught()[name] or 0
 	end
-	return best
+	local out = UnitExists("pet") and UnitName("pet")
+	local pet = out and JournalCharDB and JournalCharDB.pets and JournalCharDB.pets[out]
+	return pet and pet.spells and pet.spells[name] or 0
 end
 
 -- Whether this hunter's ranks are known: Beast Training was read, or no pet was ever tamed, so nothing is known.
