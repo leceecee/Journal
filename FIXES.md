@@ -61,6 +61,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 46. Holiday quests said "Only during" while the holiday was on. This client's calendar shows November 2004 and has no Feast of Winter Veil at all. The holiday's dates now come from the game's holiday table (forever-db hol): Winter Veil runs from Dec 15, 06:00, for 432 hours.
 - [x] 47. Lists of quests you are not on start folded ("Not yet", "Done", "Ready to pick up", ...) until you open them, and the choice is kept. A folded list opens while its quest is the one chosen.
 - [x] 48. World tab, Items: each kind of reward is a folding list of its items; an item opens its quests.
+- [x] 50. World tab, Items: starred items (your pursuits) first, greyed when none of their quests can be picked up or is in your log. An opened item has the star too.
 - [ ] 49. Children's Week (172, 1468) shows as available all year: no source marks it as an event quest.
 
 ## For the game session (after all fixes)

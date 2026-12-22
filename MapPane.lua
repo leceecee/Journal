@@ -80,7 +80,7 @@ local function RowEntry(entry)
 	end
 	if entry.quests then
 		return {
-			name = entry.name, icon = entry.icon, texture = entry.texture, glow = entry.glow,
+			name = entry.name, icon = entry.icon, texture = entry.texture, glow = entry.glow, gray = entry.gray,
 			sub = (entry.sub and entry.sub .. ", " or "") .. (function(left) return left == 1 and "1 quest left" or ("%d quests left"):format(left) end)(ns.CountOpen(entry)),
 			onClick = function()
 				Choose(interest, entry)
@@ -397,9 +397,48 @@ local function AddRewardKind(candidate)
 	end
 end
 
+-- Items you starred (your pursuits) that a quest gives, first; greyed when none of their quests is
+-- one you can pick up or are on now. They are listed wherever their quests are.
+local function AddStarredItems()
+	local byID = {}
+	for _, kind in ipairs(ns.InterestOptions(interest)) do
+		for _, item in ipairs(kind.items or {}) do
+			byID[item.itemID] = item
+		end
+	end
+	local starred = {}
+	for _, saved in ipairs(JournalCharDB and JournalCharDB.plan or {}) do
+		local item = saved.kind == "item" and byID[tonumber(saved.key)]
+		if item then
+			local isOpen = false
+			for _, questID in ipairs(item.quests) do
+				local state = ns.QuestState(questID)
+				isOpen = isOpen or state == "ready" or state == "active"
+			end
+			table.insert(starred, setmetatable({ gray = not isOpen, sub = not isOpen and "None to pick up now" or nil }, { __index = item }))
+		end
+	end
+	if #starred == 0 then
+		return
+	end
+	table.sort(starred, function(a, b)
+		return a.name < b.name
+	end)
+	local fold = "world items starred"
+	table.insert(rowsShown, { heading = ("Your pursuits (%d)"):format(#starred), fold = fold })
+	if not ns.IsFolded(fold) then
+		for _, item in ipairs(starred) do
+			table.insert(rowsShown, item)
+		end
+	end
+end
+
 -- Options first. Searching also lists matching quests of every option.
 local function SearchOptions()
 	local listed = {}
+	if search == "" and interest.key == "items" then
+		AddStarredItems()
+	end
 	for _, candidate in ipairs(AreaOptions()) do
 		if search == "" and interest.key == "items" then
 			AddRewardKind(candidate)
@@ -482,6 +521,10 @@ function Refresh()
 		or not source and search == "" and not IsEverywhere() and ("None in %s."):format(MapName(area))
 		or "No quests found."
 	panel.back:SetShown(option ~= nil)
+	panel.pin:SetShown(option ~= nil and option.itemID ~= nil) -- an item opened from Items can be starred here
+	if option and option.itemID then
+		panel.pin:SetPinned(ns.IsPlanned({ kind = "item", key = option.itemID }))
+	end
 	panel.list.menuButton:SetShown(interest.key ~= "marks" and source ~= nil) -- marks are listed by zone; options have no menu
 	panel.areaMenu:SetShown(true)
 	panel.areaMenu:OverrideText(MapName(area))
@@ -568,6 +611,11 @@ local function CreateListPage()
 	end)
 	panel.back:SetSize(62, 22)
 	panel.back:SetPoint("TOPRIGHT", panel.interests, "BOTTOMRIGHT", 0, -8)
+	panel.pin = ui.CreatePinButton(panel, function() -- the same star as the item's Lookup page
+		ns.TogglePlan({ kind = "item", key = option.itemID })
+		Refresh()
+	end)
+	panel.pin:SetPoint("RIGHT", panel.back, "LEFT", -4, 0)
 	panel.list = ns.CreateFlow(panel)
 	panel.list.rows.onFold = function() -- a folded kind of reward leaves its items out of the list
 		Refresh()
