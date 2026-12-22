@@ -1174,6 +1174,7 @@ SlashCmdList.JOURNAL = function(message)
 			"/journal export: this page as text to copy.",
 			"/journal full: fill the screen.",
 			"/journal settings: the settings (also a right-click on the minimap button).",
+			("Journal %s. Problems and ideas: %s"):format(ns.Version(), ns.ISSUES),
 		}) do
 			ns.Print(line)
 		end

@@ -271,7 +271,16 @@ local function CreatePage()
 		end
 	end, "Moves the book to the middle of the screen.", true))
 
+	Header(("Journal %s. Problems and ideas: %s"):format(ns.Version(), ns.ISSUES))
+
 	Settings.RegisterAddOnCategory(category)
+end
+
+ns.ISSUES = "github.com/leceecee/Journal/issues"
+
+function ns.Version()
+	local read = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+	return read and read("Journal", "Version") or ""
 end
 
 function ns.OpenSettings()
