@@ -1,6 +1,6 @@
 # Journal changelog
 
-## Next release (not yet released)
+## 1.1.0 (2026-12-22)
 
 Fixes from a full review of 1.0.0. Problems and ideas: https://github.com/leceecee/Journal/issues
 
