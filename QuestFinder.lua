@@ -1,0 +1,490 @@
+-- Finds quests by interest: zone, faction, dungeon, reward or kind.
+local _, ns = ...
+
+local eligible = {} -- [questID] = can this character ever take it
+local groups = {} -- [interest] = built options
+local states = {} -- [questID] = { state, reason }, until something changes
+
+local function Contains(list, value)
+	for _, entry in ipairs(list) do
+		if entry == value then
+			return true
+		end
+	end
+	return false
+end
+
+local function IsDone(questID)
+	return C_QuestLog.IsQuestFlaggedCompleted(questID)
+end
+
+-- Faction, race and class never change during a session.
+local function IsEligible(questID)
+	if eligible[questID] == nil then
+		local quest, info = ns.QUEST_MAP[questID], ns.QUEST_INFO[questID]
+		local _, _, _, faction, classes, _, hidden = unpack(info or {}, 1, 7)
+		local isForClass = not classes or bit.band(classes, 2 ^ (select(3, UnitClass("player")) - 1)) ~= 0
+		eligible[questID] = quest ~= nil and info ~= nil and not hidden and isForClass
+			and (not faction or faction == UnitFactionGroup("player"))
+			and (not quest.races or Contains(quest.races, (select(3, UnitRace("player")))))
+	end
+	return eligible[questID]
+end
+ns.IsEligible = IsEligible
+
+-- [profession name] = true for the player's professions.
+function ns.PlayerProfessions()
+	local names = {}
+	for _, index in pairs({ GetProfessions() }) do
+		names[(GetProfessionInfo(index))] = true
+	end
+	return names
+end
+
+local function SkillLevel(skillID)
+	for _, index in pairs({ GetProfessions() }) do
+		local _, _, level, _, _, _, lineID = GetProfessionInfo(index)
+		if lineID == skillID then
+			return level
+		end
+	end
+	return 0
+end
+ns.SkillLevel = SkillLevel
+
+-- { name, texture, level, highest, skill } for each profession you know.
+function ns.MyTrades()
+	local trades = {}
+	for _, index in pairs({ GetProfessions() }) do
+		local name, texture, level, highest, _, _, skill = GetProfessionInfo(index)
+		table.insert(trades, { name = name, texture = texture, level = level, highest = highest, skill = skill })
+	end
+	return trades
+end
+
+local function FactionName(factionID)
+	local faction = C_Reputation.GetFactionDataByID(factionID)
+	return faction and faction.name or ns.FACTION_NAMES[factionID]
+end
+
+ns.FactionName = FactionName
+
+local function Standing(factionID)
+	local faction = C_Reputation.GetFactionDataByID(factionID)
+	return faction and faction.currentStanding or 0
+end
+
+local function QuestName(questID)
+	local info = ns.QUEST_INFO[questID]
+	return info and info[1] or ("quest " .. questID)
+end
+
+local function FindState(questID)
+	if IsDone(questID) then
+		return "done"
+	elseif C_QuestLog.IsOnQuest(questID) then
+		return "active"
+	end
+	local quest = ns.QUEST_MAP[questID]
+	if not quest then
+		return "later", "Not in the quest guide"
+	end
+	for _, otherID in ipairs(quest.closedBy or {}) do
+		if IsDone(otherID) or C_QuestLog.IsOnQuest(otherID) then
+			return "closed"
+		end
+	end
+	for _, otherID in ipairs(quest.all or {}) do
+		if IsEligible(otherID) and not IsDone(otherID) then
+			return "later", "After: " .. QuestName(otherID)
+		end
+	end
+	local firstMissing
+	for _, otherID in ipairs(quest.any or {}) do
+		if IsDone(otherID) then
+			firstMissing = nil
+			break
+		elseif IsEligible(otherID) then
+			firstMissing = firstMissing or otherID
+		end
+	end
+	if firstMissing then
+		return "later", "After: " .. QuestName(firstMissing)
+	elseif quest.min > UnitLevel("player") then
+		return "later", "Needs level " .. quest.min
+	elseif quest.skill and SkillLevel(quest.skill[1]) < quest.skill[2] then
+		return "later", ("Needs %s %d"):format(ns.SKILL_NAMES[quest.skill[1]] or "a skill", quest.skill[2])
+	elseif quest.standing and Standing(quest.standing[1]) < quest.standing[2] then
+		return "later", "Needs more reputation with " .. (FactionName(quest.standing[1]) or "a faction")
+	elseif quest.event then
+		return "later", "World event only"
+	end
+	return "ready"
+end
+
+-- Returns a state and, for "later", the reason:
+-- ready: can be picked up now, active: in the quest log, later: not yet,
+-- done: completed, closed: another quest replaced it.
+function ns.QuestState(questID)
+	local known = states[questID]
+	if not known then
+		known = { FindState(questID) }
+		states[questID] = known
+	end
+	return known[1], known[2]
+end
+
+-- Call when quests, level, skills or reputation may have changed.
+function ns.ForgetStates()
+	wipe(states)
+end
+
+-- Collects quests under named options. Options are sorted by name.
+local function Collector()
+	local options, byName = {}, {}
+	-- amount: how much the quest gives of what the option is about, for sorting by it
+	local function Add(name, questID, note, amount)
+		local option = byName[name]
+		if not option then
+			option = { name = name, quests = {}, notes = {}, amounts = {} }
+			byName[name] = option
+			table.insert(options, option)
+		end
+		if not option.notes[questID] then
+			table.insert(option.quests, questID)
+			option.notes[questID], option.amounts[questID] = note, amount
+		elseif note ~= "" then
+			option.notes[questID] = option.notes[questID] .. ", " .. note
+		end
+	end
+	local function Finish()
+		table.sort(options, function(a, b)
+			return a.name < b.name
+		end)
+		return options
+	end
+	return Add, Finish
+end
+
+local function FactionOptions()
+	local Add, Finish = Collector()
+	local ids = {}
+	for questID, quest in pairs(ns.QUEST_MAP) do
+		local rep = IsEligible(questID) and quest.rep or {}
+		for index = 1, #rep, 2 do
+			local name = FactionName(rep[index])
+			if name and rep[index + 1] > 0 and ns.IsFactionForMe(rep[index]) then -- a quest both sides take raises only your own
+				Add(name, questID, ("+%d reputation"):format(rep[index + 1]), rep[index + 1])
+				ids[name] = rep[index]
+			end
+		end
+	end
+	local options = Finish()
+	for _, option in ipairs(options) do
+		option.texture = ns.FactionIcon(ids[option.name])
+		option.icon = not option.texture and ns.LORE_ICONS.faction or nil
+	end
+	return options
+end
+
+-- A dungeon's quests, plus every quest that has to be done before them.
+local function DungeonOptions()
+	local options = {}
+	for _, dungeon in ipairs(ns.DUNGEONS) do
+		local name, minLevel, maxLevel, isRaid, questIDs, mapID, x, y = unpack(dungeon, 1, 8)
+		local option = { name = name, quests = {}, notes = {}, kind = "dungeons", key = name }
+		option.low, option.high, option.isRaid = minLevel, maxLevel, isRaid
+		option.entrance = mapID and { map = mapID, x = x / 100, y = y / 100 }
+		option.keys, option.attune = dungeon.keys or {}, dungeon.attune or {}
+		option.sub = ("%s, level %d-%d"):format(isRaid and "Raid" or "Dungeon", minLevel, maxLevel)
+		local picture = ns.DungeonIcon(name, isRaid)
+		option.texture, option.icon, option.glow = picture.texture, picture.atlas, picture.glow
+		local function Add(questID, note)
+			if IsEligible(questID) and not option.notes[questID] then
+				table.insert(option.quests, questID)
+				option.notes[questID] = note
+				local quest = ns.QUEST_MAP[questID]
+				for _, list in ipairs({ quest.all or {}, quest.any or {} }) do
+					for _, earlierID in ipairs(list) do
+						Add(earlierID, isRaid and "Leads to a raid quest" or "Leads to a dungeon quest")
+					end
+				end
+			end
+		end
+		for _, questID in ipairs(questIDs) do
+			Add(questID, isRaid and "Raid quest" or "Dungeon quest")
+		end
+		for _, questID in ipairs(questIDs) do -- may have been reached as a lead-in first
+			if option.notes[questID] then
+				option.notes[questID] = isRaid and "Raid quest" or "Dungeon quest"
+			end
+		end
+		-- A raid, or a door that needs a key or an attunement, is worth a page without quests.
+		if #option.quests > 0 or isRaid or #option.keys + #option.attune > 0 then
+			table.insert(options, option)
+		end
+	end
+	return options
+end
+
+function ns.IsWearable(itemID)
+	local _, _, _, equipSlot = C_Item.GetItemInfoInstant(itemID)
+	return equipSlot ~= nil and equipSlot ~= "" and not equipSlot:find("NON_EQUIP", 1, true)
+end
+
+local function RewardOptions()
+	local Add, Finish = Collector()
+	local pictures = {} -- the first reward of each kind shows what the kind is
+	for questID, quest in pairs(ns.QUEST_MAP) do
+		for _, itemID in ipairs(IsEligible(questID) and quest.reward or {}) do
+			local _, itemType, _, equipSlot, icon = C_Item.GetItemInfoInstant(itemID)
+			local name = ns.IsWearable(itemID) and _G[equipSlot] or itemType
+			Add(name or "Other", questID, ns.QUEST_ITEM_NAMES[itemID] or ("Item " .. itemID))
+			pictures[name or "Other"] = pictures[name or "Other"] or icon
+		end
+	end
+	local options = Finish()
+	for _, option in ipairs(options) do
+		option.texture = pictures[option.name]
+	end
+	return options
+end
+
+-- Class, profession, event and other special quests.
+-- The profession spells, whose icons the game has for each profession.
+local PROFESSION_SPELLS = {
+	Alchemy = 2259, Blacksmithing = 2018, Leatherworking = 2108, Tailoring = 3908, Engineering = 4036, Enchanting = 7411,
+	Cooking = 2550, ["First Aid"] = 3273, Fishing = 7620, Herbalism = 2366, Mining = 2575,
+}
+local KIND_ATLASES = {
+	Epic = "questlog-questtypeicon-legendary", Legendary = "questlog-questtypeicon-legendary", Special = "questlog-questtypeicon-important",
+	Reputation = "questlog-questtypeicon-story", Invasion = "questlog-questtypeicon-pvp",
+}
+
+local function KindOptions()
+	local Add, Finish = Collector()
+	for questID in pairs(ns.QUEST_MAP) do
+		local zone = IsEligible(questID) and ns.QUEST_INFO[questID][3] or 0
+		if zone < 0 and ns.QUEST_SORTS[-zone] then
+			Add(ns.QUEST_SORTS[-zone], questID, "")
+		end
+	end
+	local options = Finish()
+	for _, option in ipairs(options) do
+		local spell = PROFESSION_SPELLS[option.name]
+		local class = option.name:upper():gsub(" ", "")
+		if spell then
+			option.texture = C_Spell.GetSpellTexture(spell)
+		elseif LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] then
+			option.icon = "classicon-" .. class:lower()
+		elseif option.name == "Night Elf" then
+			option.texture = "Interface\\Icons\\INV_Misc_Head_Elf_02"
+		elseif option.name == "Darkmoon Faire" then
+			option.texture = "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"
+		else -- seasons, festivals and events
+			option.icon = KIND_ATLASES[option.name] or "questlog-questtypeicon-clockyellow"
+		end
+	end
+	return options
+end
+
+ns.INTERESTS = {
+	{ key = "zone", title = "Zone" }, -- the quests of the place shown
+	{ key = "factions", title = "Factions", build = FactionOptions },
+	{ key = "dungeons", title = "Instances", build = DungeonOptions },
+	{ key = "items", title = "Items", build = RewardOptions },
+	{ key = "other", title = "Other", build = KindOptions },
+	{ key = "marks", title = "Marks" },
+}
+
+ns.INTEREST = {} -- by key
+for _, interest in ipairs(ns.INTERESTS) do
+	ns.INTEREST[interest.key] = interest
+end
+
+function ns.InterestOptions(interest)
+	if not interest.build then
+		return {}
+	end
+	groups[interest.key] = groups[interest.key] or interest.build()
+	return groups[interest.key]
+end
+
+-- Every quest that can be picked up on a map.
+-- Whether a map lies in an area: the area itself, or for a continent or the world a map
+-- inside it. A zone is only itself: a city inside it keeps its own quests.
+local inside = {}
+function ns.MapInArea(map, area)
+	if map == area then
+		return true
+	end
+	inside[area] = inside[area] or {}
+	local known = inside[area][map]
+	if known == nil then
+		local info = C_Map.GetMapInfo(area)
+		known = false
+		if not info or info.mapType >= Enum.UIMapType.Zone then
+			inside[area][map] = false
+			return false
+		end
+		local at, steps = map, 0
+		while at and at > 0 and steps < 10 do
+			if at == area then
+				known = true
+				break
+			end
+			local info = C_Map.GetMapInfo(at)
+			at, steps = info and info.parentMapID, steps + 1
+		end
+		inside[area][map] = known
+	end
+	return known
+end
+
+-- An option cut down to the quests that start in an area, or nil when none does. A dungeon
+-- whose entrance is in the area keeps all its quests.
+function ns.AreaOption(option, area)
+	if option.entrance and ns.MapInArea(option.entrance.map, area) then
+		return option
+	end
+	local copy = setmetatable({ quests = {} }, { __index = option })
+	for _, questID in ipairs(option.quests) do
+		for _, place in ipairs(ns.QuestPlaces(questID)) do
+			if ns.MapInArea(place.map, area) then
+				table.insert(copy.quests, questID)
+				break
+			end
+		end
+	end
+	return #copy.quests > 0 and copy or nil
+end
+
+-- The quests that start in a zone, or anywhere in a continent.
+function ns.ZoneOption(mapID)
+	local option = { name = ns.MapName(mapID), quests = {}, notes = {} }
+	for questID in pairs(ns.QUEST_MAP) do
+		if IsEligible(questID) then
+			for _, place in ipairs(ns.QuestPlaces(questID)) do
+				if ns.MapInArea(place.map, mapID) then
+					table.insert(option.quests, questID)
+					option.notes[questID] = ""
+					break
+				end
+			end
+		end
+	end
+	return option
+end
+
+-- { giver = name, map = uiMapID, x = 0..1, y = 0..1 } for each place of people, creatures or objects.
+local function ReadPlaces(list, indexes)
+	local places = {}
+	for _, index in ipairs(indexes or {}) do
+		local giver = list[index]
+		for offset = 2, #giver, 3 do
+			table.insert(places, { giver = giver[1], map = giver[offset], x = giver[offset + 1] / 100, y = giver[offset + 2] / 100 })
+		end
+	end
+	return places
+end
+
+local NO_QUEST = {} -- quests the database does not know
+
+function ns.QuestPlaces(questID)
+	return ReadPlaces(ns.QUEST_STARTERS, (ns.QUEST_MAP[questID] or NO_QUEST).at)
+end
+
+function ns.FinishPlaces(questID)
+	local quest = ns.QUEST_MAP[questID] or NO_QUEST
+	return ReadPlaces(ns.QUEST_STARTERS, quest.to or quest.at)
+end
+
+-- { name, itemID or nil, places } for each objective.
+function ns.QuestGoals(questID)
+	local goals = {}
+	for _, goal in ipairs((ns.QUEST_MAP[questID] or NO_QUEST).goals or {}) do
+		local itemID = goal[1] > 0 and goal[1] or nil
+		local places = ReadPlaces(ns.QUEST_TARGETS, { unpack(goal, 2) })
+		table.insert(goals, { name = itemID and ns.ItemName(itemID) or places[1].giver, itemID = itemID, places = places })
+	end
+	return goals
+end
+
+-- Whether a dungeon's quest is done inside it: an objective, or whoever takes it back, is there.
+-- The data puts all that is inside a dungeon at its entrance.
+function ns.QuestInside(questID, entrance)
+	local function IsThere(place)
+		return place.map == entrance.map and math.abs(place.x - entrance.x) < 0.002 and math.abs(place.y - entrance.y) < 0.002
+	end
+	for _, goal in ipairs(ns.QuestGoals(questID)) do
+		for _, place in ipairs(goal.places) do
+			if IsThere(place) then
+				return true
+			end
+		end
+	end
+	for _, place in ipairs(ns.FinishPlaces(questID)) do
+		if IsThere(place) then
+			return true
+		end
+	end
+	return false
+end
+
+function ns.ItemName(itemID)
+	return ns.QUEST_ITEM_NAMES[itemID] or ("Item " .. itemID)
+end
+
+local STATE_ORDER = { ready = 1, active = 2, later = 3, done = 4 }
+
+local EASY = 10 -- levels below yours that make a quest a detour
+function ns.IsEasy(level)
+	return level < UnitLevel("player") - EASY
+end
+
+-- Quest entries of an option that match the search, easiest to pick up first.
+function ns.FindQuests(option, search, onlyReady)
+	local entries = {}
+	for _, questID in ipairs(option.quests) do
+		local state, reason = ns.QuestState(questID)
+		if STATE_ORDER[state] and (state == "ready" or not onlyReady) then
+			local info = ns.QUEST_INFO[questID]
+			local entry = { id = questID, title = info[1], level = info[2], state = state, reason = reason, note = option.notes[questID] }
+			if search == "" or ns.Matches(search, entry.title, tostring(questID), entry.note) then
+				entry.places = ns.QuestPlaces(questID)
+				table.insert(entries, entry)
+			end
+		end
+	end
+	table.sort(entries, function(a, b)
+		if a.state ~= b.state then
+			return STATE_ORDER[a.state] < STATE_ORDER[b.state]
+		elseif ns.IsEasy(a.level) ~= ns.IsEasy(b.level) then
+			return ns.IsEasy(b.level)
+		elseif a.level ~= b.level then
+			return a.level < b.level
+		end
+		return a.id < b.id
+	end)
+	return entries
+end
+
+-- Quests of an option that are not completed yet.
+function ns.CountOpen(option)
+	local count = 0
+	for _, questID in ipairs(option.quests) do
+		if not IsDone(questID) then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+-- Where a quest starts when it has no place on the map.
+function ns.StartNote(questID)
+	local itemID = ((ns.QUEST_MAP[questID] or NO_QUEST)["from"] or {})[1]
+	if itemID then
+		return "Starts from an item: " .. (ns.QUEST_ITEM_NAMES[itemID] or itemID)
+	end
+	return "Pickup place unknown"
+end
