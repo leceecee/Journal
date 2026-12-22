@@ -1080,7 +1080,7 @@ function PAGE.creature(creature)
 		return link
 	end, 14)
 	AddLoot(main, "In its pockets", "creature" .. creature.id .. "pockets", ns.PocketsOf(creature.id), nil, MAX_NEAR)
-	local given, needed, neededDrops = ns.QuestsWith(creature.name)
+	local given, needed, neededDrops = ns.QuestsWith(creature)
 	AddQuestList(more, "Quests that need it killed", "creature" .. creature.id .. "needed", needed)
 	AddQuestList(more, "Quests that need what it drops", "creature" .. creature.id .. "drops", neededDrops)
 	AddQuestList(more, "Starts or finishes", "creature" .. creature.id .. "given", given)
@@ -1415,7 +1415,7 @@ function ns.BossPage(dungeon, index)
 			Add(main, RepLink(rep))
 		end
 	end
-	local _, needed, neededDrops = ns.QuestsWith(creature.name)
+	local _, needed, neededDrops = ns.QuestsWith(creature)
 	AddQuestList(main, "Quests that need it killed", "creature" .. creature.id .. "needed", needed)
 	AddQuestList(main, "Quests that need what it drops", "creature" .. creature.id .. "drops", neededDrops)
 	Add(main, { icon = "communities-icon-searchmagnifyingglass", name = "Everything about it", sub = "Its full page under Look it up", onClick = function()

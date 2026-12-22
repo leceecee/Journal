@@ -484,14 +484,52 @@ function ns.LoreOnMap(kind, mapID)
 end
 
 -- Quests by the name of a person or creature: the quests they start or finish, and those that need them.
-function ns.QuestsWith(name)
+-- How many creatures carry each name: a shared name (guards, the same mob in several zones) needs
+-- the place as well to tell which quests are whose.
+local nameCounts
+local function SharesName(name)
+	if not nameCounts then
+		nameCounts = {}
+		for _, row in pairs(ns.CREATURES) do
+			local own = row:match("^([^;]*)")
+			nameCounts[own] = (nameCounts[own] or 0) + 1
+		end
+	end
+	return (nameCounts[name] or 0) > 1
+end
+
+-- Whether a quest giver or target ({ name, map, x, y, ... } in percent) is this creature: by name,
+-- and when the name is shared, by one of its places lying on one of the creature's spawns.
+local NEAR = 3 -- percent of the map
+local function IsThisCreature(entry, creature)
+	if entry[1] ~= creature.name then
+		return false
+	end
+	if not SharesName(creature.name) or #creature.places == 0 then
+		return true
+	end
+	for offset = 2, #entry, 3 do
+		for _, place in ipairs(creature.places) do
+			if place.map == entry[offset] and math.abs(place.x * 100 - entry[offset + 1]) <= NEAR and math.abs(place.y * 100 - entry[offset + 2]) <= NEAR then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- creature: its lore (name and places); a bare name is still taken, matched by name alone.
+function ns.QuestsWith(creature)
+	if type(creature) == "string" then
+		creature = { name = creature, places = {} }
+	end
 	local given, needed, neededDrops = {}, {}, {}
 	local starts, aims = {}, {}
 	for index, giver in pairs(ns.QUEST_STARTERS) do
-		starts[index] = giver[1] == name or nil
+		starts[index] = IsThisCreature(giver, creature) or nil
 	end
 	for index, target in pairs(ns.QUEST_TARGETS) do
-		aims[index] = target[1] == name or nil
+		aims[index] = IsThisCreature(target, creature) or nil
 	end
 	local function Has(list, wanted, first)
 		for index = first, #(list or {}) do
