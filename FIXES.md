@@ -38,7 +38,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 28. The quest log key always opens Today, not the last page
 - [ ] 29. Saved data has no version and grows forever (*versioning is skipped*)
 - [x] 30. Trainer windows can attach a recipe to the wrong one of two with the same name
-- [ ] 31. Recipes the game doesn't have are counted in "You know X of Y"
+- [x] 31. Recipes the game doesn't have are counted in "You know X of Y"
 - [ ] 32. A hostile creature listed as a trainer; trainers seen by both sides flip between them
 - [ ] 33. Delete doesn't show the item's worth
 - [ ] 34. Hunters told "You know it" for ranks only an old pet had

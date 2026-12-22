@@ -206,9 +206,21 @@ local function ShowList()
 			table.insert(rows, { text = text, faded = true })
 		end
 	end
-	local all = ns.CraftRecipes(skill)
-	local learned = #all - #ns.MissingRecipes(skill)
-	table.insert(rows, 1, { bar = learned, max = #all, label = ("You know %d of %d recipes"):format(learned, #all) })
+	-- Recipes no one has recorded where to learn are kept out of the count, and said apart.
+	local all, unseen = ns.CraftRecipes(skill), 0
+	local missing = ns.MissingRecipes(skill)
+	for _, recipe in ipairs(missing) do
+		local way = ns.BestWay(recipe)
+		if not way or way.kind == "unknown" then
+			unseen = unseen + 1
+		end
+	end
+	local learned, total = #all - #missing, #all - unseen
+	local label = ("You know %d of %d recipes"):format(learned, total)
+	if unseen > 0 then
+		label = ("%s (and %d no one has recorded where to learn)"):format(label, unseen)
+	end
+	table.insert(rows, 1, { bar = learned, max = total, label = label })
 	table.insert(rows, 2, { heading = ("%s (%d)"):format(ns.CRAFTS[skill], #list) })
 	panel.list:Fill(rows, table.concat({ skill, filter, place, tostring(placeMap), sort, tostring(isReversed), search }, "/"))
 end
