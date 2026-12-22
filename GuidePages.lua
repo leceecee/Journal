@@ -241,8 +241,8 @@ local ITEM_ICONS = { zones = "poi-town", dungeons = "Dungeon", chains = "questlo
 -- A link that opens a zone, dungeon or chain.
 function ns.ItemEntry(item)
 	local entry = { name = item.name, item = item, icon = item.isRaid and "Raid" or ITEM_ICONS[item.kind] }
-	if item.kind == "zones" and not item.isPlace then
-		entry.icon = "questlog-questtypeicon-class"
+	if item.isKind then -- its own icon: the class, the profession, the festival's hallmark
+		entry.icon, entry.texture = ns.KindIcon(item.name)
 	end
 	if item.kind == "dungeons" then -- its picture, round over the swirl, where the game has one
 		local picture = ns.DungeonIcon(item.name, item.isRaid)

@@ -338,6 +338,32 @@ local KIND_ATLASES = {
 	Reputation = "questlog-questtypeicon-story", Invasion = "questlog-questtypeicon-pvp",
 }
 
+-- A festival or event by an item it is known for: its icon, as the game draws it.
+local HALLMARK_ITEMS = {
+	["Lunar Festival"] = 21100, -- Coin of Ancestry
+	Midsummer = 23247, -- Burning Blossom
+	Seasonal = 17197, -- Gingerbread Cookie
+	["Ahn Qiraj War"] = 20858, -- Stone Scarab
+	Camping = 279978, -- Camp Tent
+}
+
+-- The icon of a kind of quest (class, profession, festival, event): an atlas, or a texture.
+function ns.KindIcon(name)
+	local spell, item = PROFESSION_SPELLS[name], HALLMARK_ITEMS[name]
+	local class = name:upper():gsub(" ", "")
+	local texture = spell and C_Spell.GetSpellTexture(spell) or item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item)
+	if texture then
+		return nil, texture
+	elseif LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] then
+		return "classicon-" .. class:lower()
+	elseif name == "Night Elf" then
+		return nil, "Interface\\Icons\\INV_Misc_Head_Elf_02"
+	elseif name == "Darkmoon Faire" then
+		return nil, "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"
+	end
+	return KIND_ATLASES[name] or "questlog-questtypeicon-clockyellow" -- seasons, festivals and events
+end
+
 local function KindOptions()
 	local Add, Finish = Collector()
 	for questID in pairs(ns.QUEST_MAP) do
@@ -348,19 +374,7 @@ local function KindOptions()
 	end
 	local options = Finish()
 	for _, option in ipairs(options) do
-		local spell = PROFESSION_SPELLS[option.name]
-		local class = option.name:upper():gsub(" ", "")
-		if spell then
-			option.texture = C_Spell.GetSpellTexture(spell)
-		elseif LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] then
-			option.icon = "classicon-" .. class:lower()
-		elseif option.name == "Night Elf" then
-			option.texture = "Interface\\Icons\\INV_Misc_Head_Elf_02"
-		elseif option.name == "Darkmoon Faire" then
-			option.texture = "Interface\\Icons\\INV_Misc_Ticket_Darkmoon_01"
-		else -- seasons, festivals and events
-			option.icon = KIND_ATLASES[option.name] or "questlog-questtypeicon-clockyellow"
-		end
+		option.icon, option.texture = ns.KindIcon(option.name)
 	end
 	return options
 end

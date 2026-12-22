@@ -4,6 +4,17 @@ local _, ns = ...
 
 local BAR_HEIGHT = 24
 local PIN_SIZE = 20
+-- Folded, a small map is only the arrow that opens it again. One choice for every small map,
+-- kept for the character: folded on one page, folded on all.
+local FOLD_KEY = "map preview"
+local FOLDED_HEIGHT = 22
+-- The game's own arrows, in the dark metal of the map's frame.
+local ARROWS = { down = "hud-MainMenuBar-arrowdown", up = "hud-MainMenuBar-arrowup" }
+local previews = setmetatable({}, { __mode = "k" })
+
+local function IsFolded()
+	return ns.IsFolded(FOLD_KEY)
+end
 
 -- The place worth seeing first: hand in, objective or pickup.
 local function FirstSpot(questID, spots)
@@ -147,12 +158,44 @@ local function LinkRows(preview, entries, refresh, spots)
 	return entries
 end
 
+local function ShowFold(preview)
+	local isFolded = IsFolded()
+	preview.view:SetShown(not isFolded)
+	for _, part in ipairs({ preview.caption, preview.mark, preview.full, preview.waypoint }) do
+		part:SetShown(not isFolded) -- folded, only the arrow is left
+	end
+	local arrow = ARROWS[isFolded and "up" or "down"]
+	preview.fold:SetNormalAtlas(arrow .. "-up")
+	preview.fold:SetPushedAtlas(arrow .. "-down")
+	preview.fold:SetHighlightAtlas(arrow .. "-highlight")
+	preview.fold:ClearAllPoints()
+	if isFolded then
+		preview.fold:SetPoint("TOP", preview, "TOP", 0, -1)
+	else
+		preview.fold:SetPoint("CENTER", preview.view, "TOP", 0, 3) -- where the frame's ornament was
+	end
+end
+
+-- height: the map's height unfolded (ns.PreviewHeight, or less where the page is short).
 local function Resize(preview, width, height)
-	preview:SetSize(width, height)
+	if IsFolded() then
+		height = math.max(height, ns.PreviewHeight(width, true))
+	end
 	preview.view:SetSize(width, height - BAR_HEIGHT)
-	if preview.key then
+	preview:SetSize(width, IsFolded() and FOLDED_HEIGHT or height)
+	ShowFold(preview)
+	if preview.key and not IsFolded() then
 		ShowSpot(preview, preview.spot)
 	end
+end
+
+local function ToggleFold()
+	ns.SetFolded(FOLD_KEY, not IsFolded())
+	for preview in pairs(previews) do
+		local width = preview:GetWidth()
+		Resize(preview, width, ns.PreviewHeight(width))
+	end
+	ns.RefreshBook() -- the pages make room for the maps, or take it back
 end
 
 -- onPick() is called after the player chose a place on the map itself.
@@ -233,10 +276,27 @@ function ns.CreatePreview(parent, onPick)
 	end
 	preview.back:SetPoint("BOTTOMLEFT", 6, 6)
 	preview.open:SetPoint("BOTTOMRIGHT", -6, 6)
+	preview.view.MoveOrnamentDown()
+	preview.fold = CreateFrame("Button", nil, preview)
+	preview.fold:SetSize(21, 19)
+	preview.fold:SetFrameLevel(preview.view:GetFrameLevel() + 40) -- over the frame
+	preview.fold:SetScript("OnClick", ToggleFold)
+	preview.fold:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(IsFolded() and "Show the maps" or "Fold the maps away (on every page)", 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	preview.fold:SetScript("OnLeave", GameTooltip_Hide)
+	previews[preview] = true
+	ShowFold(preview)
 	return preview
 end
 
--- The height that fits the shape of the game's maps.
-function ns.PreviewHeight(width)
+-- The height that fits the shape of the game's maps; folded, the arrow's. unfolded: the map's
+-- own height whatever the fold.
+function ns.PreviewHeight(width, unfolded)
+	if IsFolded() and not unfolded then
+		return FOLDED_HEIGHT
+	end
 	return math.floor(width * 2 / 3) + BAR_HEIGHT
 end

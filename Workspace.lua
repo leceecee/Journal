@@ -585,8 +585,14 @@ function Show()
 		or kind ~= "log" and isReading and not isWide and open.name
 	local canGoBack = hasItem and not showsBoss and IsShown("quest") and questID ~= nil and backTo
 	panel.bossBack:SetShown(canGoBack and true or false)
-	if canGoBack then
+	if canGoBack then -- as wide as the name (Un'Goro Crater), clear of the page count on the right
 		panel.bossBack:SetText("< " .. backTo)
+		local label, widest = panel.bossBack:GetFontString(), math.floor(panel.sheet:GetWidth() * 0.55)
+		label:SetWidth(0)
+		local width = math.max(BACK_WIDTH, math.min(widest, math.ceil(label:GetStringWidth()) + 28))
+		panel.bossBack:SetWidth(width)
+		label:SetWidth(width - 20)
+		label:SetWordWrap(false)
 	end
 	ns.FillQuestSheet(panel.sheet, IsShown("quest") and not showsBoss and questID or nil, isWide)
 	panel.bossPage.scroll:SetShown(showsBoss)

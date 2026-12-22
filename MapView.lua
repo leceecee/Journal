@@ -640,5 +640,19 @@ function ns.CreateMapView(parent, pinSize, onOpenMap, onHover)
 	view:HookScript("OnHide", function()
 		view.border:Hide()
 	end)
+	-- The frame's ornament, moved from the middle of the top edge to the bottom edge, turned over:
+	-- the top is then free for something else (the small maps' fold arrow).
+	function view.MoveOrnamentDown()
+		for _, region in ipairs({ view.border:GetRegions() }) do
+			local atlas = region.GetAtlas and region:GetAtlas()
+			if atlas and atlas:lower() == "questlog-frame-filigree" then
+				local _, _, _, x, y = region:GetPoint(1)
+				local ulx, uly, llx, lly, urx, ury, lrx, lry = region:GetTexCoord()
+				region:ClearAllPoints()
+				region:SetPoint("BOTTOM", view.border, "BOTTOM", x or 0, -(y or 0))
+				region:SetTexCoord(llx, lly, ulx, uly, lrx, lry, urx, ury)
+			end
+		end
+	end
 	return view
 end

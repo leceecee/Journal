@@ -96,6 +96,7 @@ local function BuildZones()
 			if not zone then
 				zone = { kind = "zones", key = names[area], name = names[area], quests = {}, notes = NO_NOTES }
 				zone.isPlace = area > 0 and ns.MapByName(zone.name) ~= nil
+				zone.isKind = area < 0 -- a kind of quest (class, profession, festival), not a place
 				zonesByName[zone.name] = zone
 				table.insert(zones, zone)
 			end
