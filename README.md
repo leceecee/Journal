@@ -1,0 +1,2 @@
+# Journal
+WoW Forever Addon
