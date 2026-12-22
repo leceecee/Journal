@@ -134,7 +134,9 @@ end
 -- Puts a quest's link in the open chat box. The game's own link when it has one (a quest in
 -- the log), else one in the game's form. Returns true when it went in.
 function ns.LinkQuestToChat(questID)
-	if not ChatEdit_InsertLink then
+	-- Newer clients keep it in ChatFrameUtil; older ones as a global.
+	local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+	if not insert then
 		return false
 	end
 	local link = GetQuestLink and GetQuestLink(questID)
@@ -145,7 +147,7 @@ function ns.LinkQuestToChat(questID)
 		end
 		link = ("|cffffff00|Hquest:%d:%d|h[%s]|h|r"):format(questID, level or 0, title)
 	end
-	return ChatEdit_InsertLink(link) and true or false
+	return insert(link) and true or false
 end
 
 -- A quest's level colour, or nil for one open across a range of levels (seasonal quests, the

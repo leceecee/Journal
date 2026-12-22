@@ -445,7 +445,8 @@ function ns.InGuild()
 end
 
 function ns.AddChatFilter(event, filter)
-  pcall(ChatFrame_AddMessageEventFilter, event, filter)
+  local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+  if add then pcall(add, event, filter) end
 end
 
 function ns.IsResting()
