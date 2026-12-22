@@ -5,7 +5,12 @@ local _, ns = ...
 ns.QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 ns.KINDS_OF_LORE = { item = true, creature = true, object = true, recipe = true, faction = true }
 
-local cache = { item = {}, creature = {}, object = {}, recipe = {}, faction = {} }
+-- Records taken apart, kept only while something still uses them: a search through thousands of
+-- names would otherwise keep every one it touched for the whole session.
+local cache = {}
+for _, kind in ipairs({ "item", "creature", "object", "recipe", "faction" }) do
+	cache[kind] = setmetatable({}, { __mode = "v" })
+end
 
 -- "a;;b" gives "a", "", "b"
 local function Split(text, separator)

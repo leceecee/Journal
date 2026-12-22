@@ -17,7 +17,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 9. Journal still presents itself as PortalShop (network name, update message, settings import)
 - [x] 10. Two request engines with different safety rules (*the merge is skipped*; both get the same checks)
 - [ ] 11. Services never tested live (needs the owner, with real players)
-- [ ] 12. Every kill, loot or money change rebuilds the open book; search runs the whole game on each keystroke and keeps its results (*loading data on demand is skipped*)
+- [x] 12. Every kill, loot or money change rebuilds the open book; search runs the whole game on each keystroke and keeps its results (*loading data on demand is skipped*)
 - [ ] 13. Export's "Copy code" points to a viewer that isn't shipped
 - [ ] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
 - [ ] 15. Check in game: shift-click quest links, "Copy code", quest level colours

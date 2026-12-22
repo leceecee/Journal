@@ -232,9 +232,16 @@ function ns.AttachSuggestions(searchBox)
 	list:Hide()
 	list.rows, list.found, list.chosen = {}, {}, 1
 	box.suggestions = list
+	local typing = 0 -- the search runs once typing pauses, not on every key
 	box:HookScript("OnTextChanged", function(self, isTyped)
 		if isTyped then
-			Fill(self:GetText())
+			typing = typing + 1
+			local this = typing
+			C_Timer.After(0.15, function()
+				if this == typing then
+					Fill(self:GetText())
+				end
+			end)
 		end
 	end)
 	box:HookScript("OnEnterPressed", function()

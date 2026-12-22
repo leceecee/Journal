@@ -307,6 +307,9 @@ local function ShowExport()
 	exporter.textButton:SetEnabled(format ~= "text")
 	exporter.codeButton:SetEnabled(format ~= "code")
 	local isCompleted = exportKind == "completed"
+	if isCompleted then
+		completed = completed or ns.CollectCompleted() -- only the export uses it
+	end
 	exporter:SetTitle(isCompleted and "Export completed quests" or "Export report")
 	local output
 	if format == "code" then
@@ -367,7 +370,7 @@ local function Refresh()
 	ns.ForgetWorth()
 	data, stories = ns.Collect()
 	ns.SetReport(data, stories)
-	completed = ns.CollectCompleted()
+	completed = nil -- built again when the export asks for it
 	ShowTab()
 	if view.panel ~= "map" and ns.IsMapWindowShown() then
 		ns.ShowMapPages(ns.MapSearch())
@@ -992,7 +995,16 @@ local function CreateBook()
 	book.search = CreateFrame("EditBox", nil, body, "SearchBoxTemplate")
 	book.search:SetSize(SEARCH_WIDTH, 22)
 	book.search:SetPoint("TOPRIGHT", -42, -12) -- the same place on every page
-	book.search:HookScript("OnTextChanged", Search)
+	local typing = 0 -- Lookup follows the box once typing pauses, not on every key
+	book.search:HookScript("OnTextChanged", function(box)
+		typing = typing + 1
+		local this = typing
+		C_Timer.After(0.15, function()
+			if this == typing then
+				Search(box)
+			end
+		end)
+	end)
 	ns.AttachSuggestions(book.search) -- the likeliest things in the game, under the box
 
 	-- PanelTabButtonTemplate adds each button to book.Tabs by itself.
@@ -1203,13 +1215,23 @@ watcher:RegisterEvent("PLAYER_XP_UPDATE") -- the bars on the home page
 watcher:RegisterEvent("PLAYER_DEAD") -- the Deaths page
 watcher:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
 watcher:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- an item's name the game had not loaded yet
-watcher:SetScript("OnEvent", function()
+watcher:RegisterEvent("PLAYER_REGEN_ENABLED") -- what waited out a fight
+local waitedOutFight
+watcher:SetScript("OnEvent", function(_, event)
+	if InCombatLockdown() then -- in a fight the book stays as it is; it catches up when the fight ends
+		waitedOutFight = true
+		return
+	end
+	if event == "PLAYER_REGEN_ENABLED" and not waitedOutFight then
+		return
+	end
+	waitedOutFight = nil
 	if scanPending then
 		return
 	end
 	scanPending = true
 	local isOpen = book and book:IsShown()
-	C_Timer.After(isOpen and 0.2 or 2, function()
+	C_Timer.After(isOpen and 0.5 or 2, function() -- a kill brings several events: one refresh for all of them
 		scanPending = false
 		if book and (book:IsShown() or ns.IsMapWindowShown() or (exporter and exporter:IsShown())) then
 			Refresh()
