@@ -26,14 +26,23 @@ local function FoldKey(text)
 	return ((text or ""):gsub("%s*%(%d+[^)]*%)$", ""):gsub("%d+", "#"))
 end
 
-function ns.IsFolded(key)
-	return JournalCharDB and JournalCharDB.folded and JournalCharDB.folded[key] or false
+-- isFoldedByDefault: how it is until the player folds or unfolds it, which is then kept.
+function ns.IsFolded(key, isFoldedByDefault)
+	local kept = JournalCharDB and JournalCharDB.folded and JournalCharDB.folded[key]
+	if kept == nil then
+		return isFoldedByDefault or false
+	end
+	return kept
 end
 
 function ns.SetFolded(key, isFolded)
 	JournalCharDB.folded = JournalCharDB.folded or {}
-	JournalCharDB.folded[key] = isFolded or nil
+	JournalCharDB.folded[key] = isFolded and true or false
 end
+
+-- A folded heading opens while one of its quests is the one chosen, and folds again after.
+-- Folding it by hand while it is open for that quest keeps it folded until another is chosen.
+local heldShut = {} -- [fold key] = the chosen quest it was folded for
 
 -- The small plus or minus that folds a part of the page away.
 local function SetFoldArt(texture, isFolded)
@@ -41,7 +50,12 @@ local function SetFoldArt(texture, isFolded)
 end
 
 local function ToggleFold(owner)
-	ns.SetFolded(owner.foldKey, not ns.IsFolded(owner.foldKey))
+	if owner.isOpenForChosen then
+		heldShut[owner.foldKey] = owner.chosen
+	else
+		heldShut[owner.foldKey] = nil
+		ns.SetFolded(owner.foldKey, not owner.isFolded)
+	end
 	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	if owner.rows.onFold then
 		owner.rows.onFold()
@@ -90,7 +104,11 @@ function FILL.heading(frame, entry, width)
 	frame:SetWidth(width)
 	frame.text:SetText(entry.heading)
 	frame.foldKey = entry.fold or FoldKey(entry.heading)
-	frame.isFolded = ns.IsFolded(frame.foldKey)
+	frame.chosen = entry.chosen -- the chosen quest is under this heading
+	frame.isOpenForChosen = entry.chosen ~= nil and heldShut[frame.foldKey] ~= entry.chosen
+		and ns.IsFolded(frame.foldKey, entry.isFoldedByDefault)
+	frame.isFolded = not frame.isOpenForChosen and (ns.IsFolded(frame.foldKey, entry.isFoldedByDefault)
+		or (entry.chosen ~= nil and heldShut[frame.foldKey] == entry.chosen))
 	SetFoldArt(frame.fold, frame.isFolded)
 	frame.fold:SetAlpha(frame.isFolded and 1 or 0.45)
 	local height = math.max(32, frame.text:GetStringHeight() + 16) -- grows with the text size setting
@@ -634,6 +652,7 @@ function FILL.card(card, entry, width)
 	card:SetWidth(width)
 	card.foldButton.foldKey = "card " .. FoldKey(data.fold or data.name)
 	local isFolded = ns.IsFolded(card.foldButton.foldKey)
+	card.foldButton.isFolded = isFolded
 	SetFoldArt(card.foldButton.art, isFolded)
 	card.foldButton.art:SetAlpha(0.45) -- as faint as the other fold buttons
 	local hasArt = data.portrait ~= nil

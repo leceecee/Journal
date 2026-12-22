@@ -134,9 +134,34 @@ calendar:SetScript("OnEvent", function(_, event)
 	end
 	holidays = nil
 end)
+-- Whether the realm's clock is inside one of the holiday's dates from the game's holiday table
+-- (Data/QuestMap.lua). This client's calendar leaves some out: Feast of Winter Veil is not on it.
+local function IsInHolidayDates(name)
+	local dates = ns.HOLIDAY_DATES and ns.HOLIDAY_DATES[name]
+	if not (dates and C_DateAndTime) then
+		return false
+	end
+	local ok, now = pcall(C_DateAndTime.GetCurrentCalendarTime)
+	if not (ok and now) then
+		return false
+	end
+	local clock = time({ year = now.year, month = now.month, day = now.monthDay, hour = now.hour, min = now.minute })
+	for _, date in ipairs(dates) do
+		local year, month, day, hour, hours = unpack(date)
+		-- One that comes every year may have started last year (Winter Veil runs into January).
+		for _, startYear in ipairs(year == 0 and { now.year, now.year - 1 } or { year }) do
+			local start = time({ year = startYear, month = month, day = day, hour = hour, min = 0 })
+			if clock >= start and clock < start + hours * 3600 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function ns.HolidayToday(name)
 	if not (C_Calendar and C_Calendar.GetNumDayEvents and C_Calendar.GetMonthInfo and C_DateAndTime) then
-		return false
+		return IsInHolidayDates(name)
 	end
 	if not holidays or GetTime() - holidaysAt > 600 then
 		holidays, holidaysAt = {}, GetTime()
@@ -152,7 +177,7 @@ function ns.HolidayToday(name)
 			end
 		end
 	end
-	return holidays[name] == true
+	return holidays[name] == true or IsInHolidayDates(name)
 end
 
 -- Returns a state and, for "later", the reason:
@@ -268,17 +293,36 @@ end
 local function RewardOptions()
 	local Add, Finish = Collector()
 	local pictures = {} -- the first reward of each kind shows what the kind is
+	local items = {} -- [kind] = { [itemID] = the item, as an option of its own: its quests }
 	for questID, quest in pairs(ns.QUEST_MAP) do
 		for _, itemID in ipairs(IsEligible(questID) and quest.reward or {}) do
 			local _, itemType, _, equipSlot, icon = C_Item.GetItemInfoInstant(itemID)
-			local name = ns.IsWearable(itemID) and _G[equipSlot] or itemType
-			Add(name or "Other", questID, ns.QUEST_ITEM_NAMES[itemID]) -- every reward is named in the data
-			pictures[name or "Other"] = pictures[name or "Other"] or icon
+			local name = ns.IsWearable(itemID) and _G[equipSlot] or itemType or "Other"
+			local itemName = ns.QUEST_ITEM_NAMES[itemID] -- every reward is named in the data
+			Add(name, questID, itemName)
+			pictures[name] = pictures[name] or icon
+			items[name] = items[name] or {}
+			local item = items[name][itemID]
+			if not item then
+				item = { name = itemName, itemID = itemID, texture = icon, quests = {}, notes = {} }
+				items[name][itemID] = item
+			end
+			if not item.notes[questID] then
+				table.insert(item.quests, questID)
+				item.notes[questID] = ""
+			end
 		end
 	end
 	local options = Finish()
 	for _, option in ipairs(options) do
 		option.texture = pictures[option.name]
+		option.items = {}
+		for _, item in pairs(items[option.name]) do
+			table.insert(option.items, item)
+		end
+		table.sort(option.items, function(a, b)
+			return a.name < b.name or a.name == b.name and a.itemID < b.itemID
+		end)
 	end
 	return options
 end

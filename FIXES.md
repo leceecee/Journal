@@ -56,6 +56,13 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 44. "Recipe: Recipe:", "Level 0" placeholders, a checkmark used for chest loot
 - [x] 45. Items with the same name can't be told apart
 
+## From the owner's game test, 2026-12-22
+
+- [x] 46. Holiday quests said "Only during" while the holiday was on. This client's calendar shows November 2004 and has no Feast of Winter Veil at all. The holiday's dates now come from the game's holiday table (forever-db hol): Winter Veil runs from Dec 15, 06:00, for 432 hours.
+- [x] 47. Lists of quests you are not on start folded ("Not yet", "Done", "Ready to pick up", ...) until you open them, and the choice is kept. A folded list opens while its quest is the one chosen.
+- [x] 48. World tab, Items: each kind of reward is a folding list of its items; an item opens its quests.
+- [ ] 49. Children's Week (172, 1468) shows as available all year: no source marks it as an event quest.
+
 ## For the game session (after all fixes)
 
 - Run the GameRecordProbe (tools/dev/make_game_probe.py), then tools/read_game_record.py. It now asks about 103 more items: those of 110 seasonal recipes (Season of Discovery and later). They are in the client's Item table but have no ItemSparse row. Drop only the ones the client says don't exist.

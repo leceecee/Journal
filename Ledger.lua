@@ -24,14 +24,15 @@ ns.ITEM_SORTS_BY = {
 	{ key = "reverse", title = "Reverse order" },
 }
 
+-- Only the quests you are on are open at first: the others start folded until you open them.
 local STATUS = {
 	{ key = "finished", title = "Ready to hand in" },
 	{ key = "active", title = "Still to do" },
-	{ key = "ready", title = "Ready to pick up" },
-	{ key = "easy", title = "To pick up, far below your level" },
-	{ key = "elsewhere", title = "Picked up in other zones" },
-	{ key = "later", title = "Not yet" },
-	{ key = "done", title = "Done" },
+	{ key = "ready", title = "Ready to pick up", isFoldedByDefault = true },
+	{ key = "easy", title = "To pick up, far below your level", isFoldedByDefault = true },
+	{ key = "elsewhere", title = "Picked up in other zones", isFoldedByDefault = true },
+	{ key = "later", title = "Not yet", isFoldedByDefault = true },
+	{ key = "done", title = "Done", isFoldedByDefault = true },
 }
 
 -- A quest of a zone that is picked up somewhere else: battlegrounds, writs and the like.
@@ -178,7 +179,7 @@ local function Group(quests, options, isPlace)
 	if sort == "status" then
 		table.sort(quests, Compare("level", options.isReversed))
 		for _, status in ipairs(STATUS) do
-			local group = { title = status.title }
+			local group = { title = status.title, isFoldedByDefault = status.isFoldedByDefault }
 			for _, quest in ipairs(quests) do
 				local kind = isPlace and quest.status == "ready" and quest.readyKind or quest.status
 				if kind == status.key then
@@ -291,7 +292,12 @@ function ns.Ledger(item, options)
 	for _, group in ipairs(Group(quests, options, item.kind == "zones")) do
 		if #group > 0 then
 			local isPrep = item.kind == "dungeons" and group[1].status == "ready" and options.sort == "status"
-			table.insert(entries, { heading = ("%s (%d)"):format(isPrep and "Pick up before you go" or group.title, #group) })
+			local chosen
+			for _, quest in ipairs(group) do
+				chosen = quest.id == options.selectedID and quest.id or chosen
+			end
+			table.insert(entries, { heading = ("%s (%d)"):format(isPrep and "Pick up before you go" or group.title, #group),
+				isFoldedByDefault = group.isFoldedByDefault, chosen = chosen })
 		end
 		local byZone = item.isWholeLog and options.sort == "status" and group[1] and group[1].status == "active"
 		if byZone then -- Still to do in your whole log: zone by zone, nearest level first within each

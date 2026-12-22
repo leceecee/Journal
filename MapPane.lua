@@ -369,11 +369,41 @@ local function AreaOptions()
 	return here
 end
 
+-- A kind of reward as a heading that folds, its items under it; an item opens its quests.
+-- Folded until opened, like the other lists of quests you are not on.
+local function AddRewardKind(candidate)
+	local here = {}
+	for _, questID in ipairs(candidate.quests) do
+		here[questID] = true -- the quests in the area shown
+	end
+	local items = {}
+	for _, item in ipairs(candidate.items or {}) do
+		local quests = {}
+		for _, questID in ipairs(item.quests) do
+			if here[questID] then
+				table.insert(quests, questID)
+			end
+		end
+		if #quests > 0 then
+			table.insert(items, setmetatable({ quests = quests }, { __index = item }))
+		end
+	end
+	local fold = "world items " .. candidate.name
+	table.insert(rowsShown, { heading = ("%s (%d)"):format(candidate.name, #items), fold = fold, isFoldedByDefault = true })
+	if not ns.IsFolded(fold, true) then
+		for _, item in ipairs(items) do
+			table.insert(rowsShown, item)
+		end
+	end
+end
+
 -- Options first. Searching also lists matching quests of every option.
 local function SearchOptions()
 	local listed = {}
 	for _, candidate in ipairs(AreaOptions()) do
-		if search == "" or ns.Matches(search, candidate.name) then
+		if search == "" and interest.key == "items" then
+			AddRewardKind(candidate)
+		elseif search == "" or ns.Matches(search, candidate.name) then
 			table.insert(rowsShown, candidate)
 		end
 		for _, entry in ipairs(search ~= "" and FindChosen(candidate) or {}) do
@@ -539,6 +569,9 @@ local function CreateListPage()
 	panel.back:SetSize(62, 22)
 	panel.back:SetPoint("TOPRIGHT", panel.interests, "BOTTOMRIGHT", 0, -8)
 	panel.list = ns.CreateFlow(panel)
+	panel.list.rows.onFold = function() -- a folded kind of reward leaves its items out of the list
+		Refresh()
+	end
 	panel.list:SetMenu(function(root)
 		local function Changed()
 			ScrollToTop()
