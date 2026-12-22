@@ -55,3 +55,10 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 43. Text size not applied to search suggestions and tabs
 - [x] 44. "Recipe: Recipe:", "Level 0" placeholders, a checkmark used for chest loot
 - [x] 45. Items with the same name can't be told apart
+
+## For the game session (after all fixes)
+
+- Run the GameRecordProbe (tools/dev/make_game_probe.py), then tools/read_game_record.py. It now asks about 103 more items: those of 110 seasonal recipes (Season of Discovery and later). They are in the client's Item table but have no ItemSparse row. Drop only the ones the client says don't exist.
+- Darkmoon Faire quests: the Prize Ticket (19182) was dropped because the client said it doesn't exist. Check a Faire quest's rewards when the Faire is on.
+- #15, #16 (Winter Veil quests ready), #20 pin icons, #22 welcome, #23 settings footer, #27 book scale, #39 raid page.
+
