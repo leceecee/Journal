@@ -114,22 +114,36 @@ local function Readable(value)
 	return value ~= nil and not (issecretvalue and issecretvalue(value)) and value or nil
 end
 
--- The killing blow from the newest death recap: the hit that went over, else the last one.
-local function KillingBlow()
-	local recap = C_DeathRecap
-	if not (recap and recap.HasRecapEvents and recap.GetRecapEvents) then
-		return nil
+-- The newest death recap's ID, or 0 when there is none.
+local function NewestRecap()
+	local recap, newest = C_DeathRecap, 0
+	if not (recap and recap.HasRecapEvents) then
+		return 0
 	end
-	local newest
 	for id = 1, 200 do
 		local ok, has = pcall(recap.HasRecapEvents, id)
 		if ok and has then
 			newest = id
-		elseif newest then
+		elseif newest > 0 then
 			break
 		end
 	end
-	local ok, events = pcall(recap.GetRecapEvents, newest or 0)
+	return newest
+end
+
+-- The killing blow from a recap newer than `after` (the one the last death used): the hit that went
+-- over, else the last one. Returns it and the recap's ID; nil while this death's recap is not written yet.
+local usedRecap = 0 -- this session's recap the last death was read from
+local function KillingBlow(after)
+	local recap = C_DeathRecap
+	if not (recap and recap.HasRecapEvents and recap.GetRecapEvents) then
+		return nil
+	end
+	local newest = NewestRecap()
+	if newest <= after then
+		return nil -- only an earlier death's recap so far
+	end
+	local ok, events = pcall(recap.GetRecapEvents, newest)
 	if not ok or type(events) ~= "table" or #events == 0 then
 		return nil
 	end
@@ -145,7 +159,7 @@ local function KillingBlow()
 	if not killer and environment then -- falling, drowning, lava: no one did it
 		killer = _G["ACTION_ENVIRONMENTAL_DAMAGE_" .. tostring(environment):upper()]
 	end
-	return { killer = killer, spell = Readable(blow.spellName), amount = Readable(blow.amount) }
+	return { killer = killer, spell = Readable(blow.spellName), amount = Readable(blow.amount) }, newest
 end
 
 function RECORD.PLAYER_DEAD()
@@ -166,14 +180,20 @@ function RECORD.PLAYER_DEAD()
 	if #JournalCharDB.deaths > MAX_DEATHS then
 		table.remove(JournalCharDB.deaths, 1)
 	end
-	-- The recap is written a moment after the death.
-	C_Timer.After(1, function()
-		local blow = KillingBlow()
+	-- The recap may be written a moment after the death: only one newer than the last death's is this one's.
+	local tries = 0
+	local function Read()
+		tries = tries + 1
+		local blow, id = KillingBlow(usedRecap)
 		if blow then
+			usedRecap = id
 			death.killer, death.spell, death.amount = blow.killer, blow.spell, blow.amount
+			ns.RefreshBook()
+		elseif tries < 5 then
+			C_Timer.After(1, Read)
 		end
-		ns.RefreshBook()
-	end)
+	end
+	C_Timer.After(1, Read)
 end
 
 function ns.Deaths()
