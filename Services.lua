@@ -755,9 +755,18 @@ function ns.SetServiceMarkup(key, percent)
 	end
 end
 
--- Everyone in your group but you, and those invited a moment ago who have not joined yet.
+-- Customers in your group (not friends who are in it too), and those invited a moment ago who have
+-- not joined yet.
 function ns.CustomersInGroup()
-	local count = IsInGroup() and math.max(0, GetNumGroupMembers() - 1) or 0
+	local count = 0
+	local shopCustomers = ns.Shop and ns.Shop.started and ns.Shop.Customers
+	for _, unit in ipairs(IsInGroup() and ns.Shop.GroupUnits() or {}) do
+		local name = UnitName(unit)
+		if type(name) == "string" and not UnitIsUnit(unit, "player")
+			and (customers[Short(name)] or (shopCustomers and shopCustomers:Find(ns.Shop.Key(name)))) then
+			count = count + 1
+		end
+	end
 	local now = GetTime()
 	for name, at in pairs(invited) do
 		if now - at < PENDING and not (UnitInParty(name) or UnitInRaid(name)) then
@@ -766,7 +775,7 @@ function ns.CustomersInGroup()
 	end
 	local shop = ns.Shop and ns.Shop.started and ns.Shop.Customers
 	for _, customer in ipairs(shop and shop:All() or {}) do
-		if customer.status == "invited" and not customer.demo then
+		if customer.status == "invited" and not customer.demo and not customer.unit then -- in the group: counted above
 			count = count + 1
 		end
 	end
@@ -817,7 +826,7 @@ function ns.HearRequest(sender, text, isWhisper, where, guid)
 		return
 	end
 	local requests = ns.ReadRequest(text, isWhisper)
-	if class == "MAGE" and requests[1] and requests[1].service ~= "craft:" .. ENCHANTING then
+	if class == "MAGE" and requests[1] and (requests[1].service == "portals" or requests[1].service == "supplies") then
 		return -- a mage asking for portals or water is selling them, or can make their own
 	end
 	where = where or (isWhisper and "whisper" or "trade")
