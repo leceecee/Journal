@@ -65,6 +65,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 51. Starred items not open now were greyed only in their icon, which some icons already are: the row fades too.
 - [x] 52. A quest's header lowercased names in its reason ("only during hallow's end"): only the first word is lowercased now.
 - [x] 53. A category of only repeatable quests (Reputation: the Commendation Signets) read "Level 0, 0/0 done": it shows their level and "Repeatable".
+- [x] 54. A giver standing in many towns (the Wonderform Operator) was named by the first listed, Dun Morogh for a Horde mage. Places and "nearest first" lists now go by real distance from you: Winter's Presents says Durotar.
 - [x] 49. Children's Week (172, 1468) showed as available all year. No source marks it as an event quest, so a quest named exactly as a holiday in the game's holiday table is now that holiday's.
 
 ## For the game session (after all fixes)

@@ -1,7 +1,8 @@
 # Journal changelog
 
-## Next release (not yet released)
+## 1.1.1 (not yet released)
 
+- A quest whose giver stands in many towns names the one closest to you, and "nearest first" lists go by real distance.
 - Starred items on the World tab that are not open to you now fade, not only their icon.
 - A quest's header keeps the capitals of names: "only during Hallow's End".
 - The Reputation category (Commendation Signets, all repeatable) shows level 60 and "Repeatable", not "Level 0, 0/0 done".

@@ -484,6 +484,44 @@ local function DungeonAt(map, x, y)
 	end
 end
 
+-- How far each place is from the player: a function of (map, x, y), x and y from 0 to 1. On
+-- another continent is farther than anywhere on this one. Where the game gives no position (in
+-- an instance), every place is as far, and lists keep their order.
+function ns.DistanceFromPlayer()
+	local here = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	local position = here and C_Map.GetWorldPosFromMapPos and CreateVector2D and C_Map.GetPlayerMapPosition(here, "player")
+	local continent, spot
+	if position then
+		continent, spot = C_Map.GetWorldPosFromMapPos(here, position)
+	end
+	return function(map, x, y)
+		if not spot then
+			return 0
+		end
+		local where, at = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+		return where == continent and at and math.sqrt((at.x - spot.x) ^ 2 + (at.y - spot.y) ^ 2) or math.huge
+	end
+end
+
+-- The list nearest the player first; distanceOf(item, Distance) says how far an item is. Equals keep their order.
+function ns.NearestFirst(list, distanceOf)
+	local Distance, sorted = ns.DistanceFromPlayer(), {}
+	for index, item in ipairs(list) do
+		sorted[index] = { item = item, distance = distanceOf(item, Distance), index = index }
+	end
+	table.sort(sorted, function(a, b)
+		if a.distance ~= b.distance then
+			return a.distance < b.distance
+		end
+		return a.index < b.index
+	end)
+	for index, entry in ipairs(sorted) do
+		sorted[index] = entry.item
+	end
+	return sorted
+end
+
+-- Where givers stand, the nearest to the player first: a giver in many towns is named by the closest.
 local function ReadPlaces(list, indexes)
 	local places = {}
 	for _, index in ipairs(indexes or {}) do
@@ -493,7 +531,9 @@ local function ReadPlaces(list, indexes)
 			table.insert(places, { giver = giver[1], map = map, x = x / 100, y = y / 100, inside = DungeonAt(map, x, y) })
 		end
 	end
-	return places
+	return #places > 1 and ns.NearestFirst(places, function(place, Distance)
+		return Distance(place.map, place.x, place.y)
+	end) or places
 end
 
 -- "Westfall at 42.5, 71.7", or "inside The Deadmines (entrance: Westfall at 42.5, 71.7)".

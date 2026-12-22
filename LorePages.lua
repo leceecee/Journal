@@ -139,32 +139,16 @@ local function ContinentOf(mapID)
 end
 ns.ContinentOf = ContinentOf
 
--- Sources nearest the player first: this zone, then this continent, then the rest in their order.
+-- Sources nearest the player first, by the closest place each stands; the rest in their order.
 local function NearFirst(sources)
-	local current = C_Map.GetBestMapForUnit("player")
-	local continent = ContinentOf(current)
-	local function Distance(source)
+	return ns.NearestFirst(sources or {}, function(source, Distance)
 		local entry = ns.Lore("creature", source[1])
-		local best = 2
+		local best = math.huge
 		for _, place in ipairs(entry and entry.places or {}) do
-			best = math.min(best, place.map == current and 0 or continent and ContinentOf(place.map) == continent and 1 or 2)
+			best = math.min(best, Distance(place.map, place.x, place.y))
 		end
 		return best
-	end
-	local list = {}
-	for index, source in ipairs(sources or {}) do
-		table.insert(list, { source = source, distance = Distance(source), index = index })
-	end
-	table.sort(list, function(a, b)
-		if a.distance ~= b.distance then
-			return a.distance < b.distance
-		end
-		return a.index < b.index
 	end)
-	for index, item in ipairs(list) do
-		list[index] = item.source
-	end
-	return list
 end
 
 -- The places of an entry per map, the fullest map first: { { map, places }, ... }
