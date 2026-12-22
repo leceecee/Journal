@@ -20,14 +20,15 @@ local function inCity(unit, portal)
   return name ~= nil and string.lower(name) == string.lower(portal.name)
 end
 
+-- Leaving near the portal is not proof (a hearthstone or their own teleport looks the same):
+-- you are told, and you decide whether to block them.
 local function catch(watch)
   local customer, portal = watch.customer, watch.portal
-  ns.Log.Add("portal", customer.name, portal.name, L["took the portal without paying"])
-  ns.Group:Block(customer.name, ns.Reports.UNPAID, portal.key, true)
-  local text = L["%s took your portal to %s without paying. Blocked. Click here to undo."]
-  ns.Notify(string.format(text, customer.name, portal.name), "bad", NOTICE_SECONDS, function()
-    ns.Group:Unblock(customer.name)
-    ns.Notify(string.format(L["%s is no longer blocked."], customer.name), "info")
+  ns.Log.Add("portal", customer.name, portal.name, L["may have taken the portal without paying"])
+  local text = L["%s may have taken your portal to %s without paying. Click here to block them."]
+  ns.Notify(string.format(text, customer.name, portal.name), "warn", NOTICE_SECONDS, function()
+    ns.Group:Block(customer.name, ns.Reports.UNPAID, portal.key, true)
+    ns.Notify(string.format(L["%s is blocked."], customer.name), "info")
   end)
 end
 

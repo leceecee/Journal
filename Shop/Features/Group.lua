@@ -77,15 +77,14 @@ end
 
 function Group:MustPayFirst(customer)
   if not ns.db.profile.payFirst or customer.unit or customer.demo then return false end
-  return ns.Reports.Count(customer.key) > 0 and not Customers:HasPaid(customer)
+  return ns.Reports.Count(customer.key) >= 2 and not Customers:HasPaid(customer) -- one report could be anyone's
 end
 
 function Group:AskPayFirst(customer)
   Customers:SetStatus(customer, "payfirst")
   reply(customer, "payFirst", 30)
   local count = ns.Reports.Count(customer.key)
-  local text = count == 1 and L["%s was reported by another mage. They pay before the invite."]
-    or L["%s was reported by %d mages. They pay before the invite."]
+  local text = L["%s was reported by %d mages. They pay before the invite."]
   ns.Notify(string.format(text, customer.name, count), "warn", NOTICE_SECONDS)
 end
 

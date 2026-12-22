@@ -7,7 +7,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 1. Services acts on people who never asked: invites declined and turned around, everyday words read as cities, friends and guild not excluded, a party turned into a raid, no pause in instances, battlegrounds or combat
 - [x] 2. Adverts and customer removal run off any key press
 - [x] 3. Marking yourself takes over every key
-- [ ] 4. The "took the portal without paying" block can catch innocent players and is shared by default; anyone can send reports
+- [x] 4. The "took the portal without paying" block can catch innocent players and is shared by default; anyone can send reports
 - [ ] 5. NOTICE.md gives the boss pictures the wrong licence
 - [ ] 6. Recipe sources: vendors listed as droppers, recipes from chests lost, quest-reward recipes "unknown"
 

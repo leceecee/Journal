@@ -213,7 +213,7 @@ Settings.MAGES = {
   },
   {
     key = "payFirst", text = L["Reported players pay before the invite"],
-    hint = L["Players other mages reported get a whisper to trade you first."],
+    hint = L["Players reported by at least two other mages get a whisper to trade you first."],
   },
 }
 
