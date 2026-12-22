@@ -200,7 +200,10 @@ end
 
 local function KnownRewards(questID)
 	local quest = ns.QUEST_MAP[questID] or {}
-	local rewards = { choices = {}, items = {}, xp = quest.xp or 0, money = 0 }
+	-- The database's experience is the quest's full amount: none at the level cap, less if you are
+	-- well above the quest, so it is shown as "up to".
+	local atCap = UnitLevel("player") >= (GetMaxPlayerLevel and GetMaxPlayerLevel() or 60)
+	local rewards = { choices = {}, items = {}, xp = atCap and 0 or quest.xp or 0, money = 0, isUpTo = true }
 	for _, itemID in ipairs(quest.reward or {}) do
 		table.insert(quest.choice and rewards.choices or rewards.items, ItemEntry(itemID))
 	end
@@ -211,7 +214,7 @@ local function FillRewards(sheet, rewards)
 	local panel = sheet.rewards
 	local earned = {}
 	if rewards.xp > 0 then
-		table.insert(earned, EXPERIENCE_COLON .. " " .. BreakUpLargeNumbers(rewards.xp))
+		table.insert(earned, EXPERIENCE_COLON .. (rewards.isUpTo and " up to " or " ") .. BreakUpLargeNumbers(rewards.xp))
 	end
 	if rewards.money > 0 then
 		table.insert(earned, GetMoneyString(rewards.money))

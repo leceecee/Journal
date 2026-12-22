@@ -22,7 +22,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 14. Gold and Diary: a 0 purse at login, false standings while loading, other characters' sales counted
 - [ ] 15. Check in game: shift-click quest links, "Copy code", quest level colours
 - [x] 16. Seasonal and event quests never "Available", even during the event
-- [ ] 17. Rewards of quests not picked up show the database's full XP, even at level 60
+- [x] 17. Rewards of quests not picked up show the database's full XP, even at level 60
 - [ ] 18. Dungeon quest goals given as outdoor coordinates with no "inside"
 - [ ] 19. World tab inside a dungeon says no quests start there
 - [ ] 20. The pursue star also means "a place you marked" (*a rework of the star is skipped*)
