@@ -49,7 +49,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [ ] 39. Satchel's Quest items and Leftovers use the old list; a raid with no quests leaves an empty page
 
 ## Polish
-- [ ] 40. Dead PortalShop code (unused Locale strings, demo stubs, version checks, promotional lines)
+- [x] 40. Dead PortalShop code (unused Locale strings, demo stubs, version checks, promotional lines) — 188 unused strings removed (*the always-off demo switch and the sync version stay: removing them touches ten files, and the version is part of the protocol PortalShop mages speak*)
 - [ ] 41. Dead search code; /journal rehearse missing from help
 - [ ] 42. Duplicated helpers and misplaced comments (*merging helpers is skipped*; comments fixed)
 - [ ] 43. Text size not applied to search suggestions and tabs
