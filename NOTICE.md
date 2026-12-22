@@ -12,7 +12,9 @@ that build them are kept with the project.
 
 ## Data and code from others
 
-- **forever-db** (WoW Forever database): GNU GPL v3. Its licence notice, in full:
+- **forever-db** (WoW Forever database): GNU GPL v3. Its licence notice, in full. The LICENSE-*.txt
+  files it names sit next to it in forever-db; Journal ships the GPL as LICENSE.txt, and the other
+  texts are given in full further down this file.
 
     WoW Forever database (forever-db / ForeverDB)
 
@@ -146,7 +148,7 @@ that build them are kept with the project.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-- **NorgannonDB**: GNU GPL v3.
+- **NorgannonDB** (https://github.com/zmarotrix/NorgannonDB): GNU GPL v3.
 - **QuestieDB** (https://github.com/Questie/QuestieDB), its WoW Forever corrections: GNU GPL v3,
   offered by the Questie team. Questie's name and logo are not used.
 - **cMaNGOS classic-db** (https://github.com/cmangos/classic-db): GNU GPL v3. Classic estimates only.
