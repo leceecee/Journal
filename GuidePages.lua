@@ -241,8 +241,8 @@ local ITEM_ICONS = { zones = "poi-town", dungeons = "Dungeon", chains = "questlo
 -- A link that opens a zone, dungeon or chain.
 function ns.ItemEntry(item)
 	local entry = { name = item.name, item = item, icon = item.isRaid and "Raid" or ITEM_ICONS[item.kind] }
-	if item.isKind then -- its own icon: the class, the profession, the festival's hallmark
-		entry.icon, entry.texture = ns.KindIcon(item.name)
+	if item.isKind then -- its own bare mark: a profession's tool, a class, a festival's clock
+		entry.icon = ns.KindMark(item.name)
 	end
 	if item.kind == "dungeons" then -- its picture, round over the swirl, where the game has one
 		local picture = ns.DungeonIcon(item.name, item.isRaid)
