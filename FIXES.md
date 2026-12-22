@@ -9,7 +9,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 - [x] 3. Marking yourself takes over every key
 - [x] 4. The "took the portal without paying" block can catch innocent players and is shared by default; anyone can send reports
 - [x] 5. NOTICE.md gives the boss pictures the wrong licence
-- [ ] 6. Recipe sources: vendors listed as droppers, recipes from chests lost, quest-reward recipes "unknown"
+- [x] 6. Recipe sources: vendors listed as droppers, recipes from chests lost, quest-reward recipes "unknown"
 
 ## Major
 - [ ] 7. Services after /reload: switches on, shop closed; "Post ad" can open the shop while Portals is off

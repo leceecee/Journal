@@ -53,9 +53,29 @@ local function Often(chance, sample)
 	return chance and ": " .. ns.ChanceText(chance, sample) or ""
 end
 
+-- [item] = { quests that reward it }, built once: recipe items handed out by quests.
+local rewardedBy
+local function QuestsRewarding(itemID)
+	if not rewardedBy then
+		rewardedBy = {}
+		for questID, quest in pairs(ns.QUEST_MAP) do
+			for _, reward in ipairs(quest.reward or {}) do
+				rewardedBy[reward] = rewardedBy[reward] or {}
+				table.insert(rewardedBy[reward], questID)
+			end
+		end
+	end
+	return rewardedBy[itemID] or {}
+end
+
 local function AddItemWays(ways, itemID)
 	local item = ns.Lore("item", itemID)
 	local drops = 0
+	for _, questID in ipairs(QuestsRewarding(itemID)) do
+		if ns.IsEligible(questID) then
+			AddWay(ways, "quest", "Quest reward: " .. ns.QuestTitle(questID), nil, ns.QuestPlaces(questID))
+		end
+	end
 	if item and item.world then
 		AddWay(ways, "world", ("World drop, creatures level %d-%d"):format(item.world[1], item.world[2]))
 	end
