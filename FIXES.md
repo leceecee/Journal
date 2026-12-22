@@ -51,7 +51,7 @@ Items marked *skipped* would need a redesign and are left as they are.
 ## Polish
 - [x] 40. Dead PortalShop code (unused Locale strings, demo stubs, version checks, promotional lines) — 188 unused strings removed (*the always-off demo switch and the sync version stay: removing them touches ten files, and the version is part of the protocol PortalShop mages speak*)
 - [x] 41. Dead search code; /journal rehearse missing from help
-- [ ] 42. Duplicated helpers and misplaced comments (*merging helpers is skipped*; comments fixed)
+- [x] 42. Duplicated helpers and misplaced comments (*merging helpers is skipped*; comments fixed)
 - [ ] 43. Text size not applied to search suggestions and tabs
 - [ ] 44. "Recipe: Recipe:", "Level 0" placeholders, a checkmark used for chest loot
 - [ ] 45. Items with the same name can't be told apart

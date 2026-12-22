@@ -1263,7 +1263,6 @@ function PAGE.faction(faction)
 	return main, more, spots
 end
 
--- Returns main, more, spots.
 -- Rows a page entry takes, roughly: a chart is tall.
 local function Weight(row)
 	return (row.chart or row.points) and 5 or 1

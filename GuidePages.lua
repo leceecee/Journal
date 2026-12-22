@@ -99,8 +99,6 @@ function ns.QuestTag(questID)
 	return TAG_NAMES[tag] or ("Group of %s"):format(tag:sub(2))
 end
 
--- "[54+] Ley of the Land": the + of the game's own quest log for a quest that is not for one player
--- alone (elite, group, dungeon, raid). Gives the name and whether it has the +.
 -- The lowest level a quest is open to, when that is far below its own level (faction, event and
 -- season quests open to all), else nil.
 local OPEN_GAP = 15
@@ -112,8 +110,6 @@ function ns.QuestOpenFrom(questID, level)
 	end
 end
 
--- "[54+] Title" (+ for elite, group, dungeon and raid quests), "[1-60] Title" for a quest open far
--- below its level.
 -- The game's own difficulty of a quest's level for you (red, orange, yellow, green, grey), in
 -- inks that read on the paper: the game's bright yellow would vanish on it. Only the level wears it.
 local LEVEL_INKS = {
@@ -159,6 +155,9 @@ function ns.QuestLevelInk(questID, level)
 	return ns.LevelInk(level)
 end
 
+-- "[54+] Ley of the Land": the + of the game's own quest log for a quest that is not for one player
+-- alone (elite, group, dungeon, raid); "[1-60] Title" for one open far below its level. Gives the
+-- name and whether it has the +.
 function ns.QuestName(questID, level, title)
 	local tag = ns.QuestTag(questID)
 	local isElite = tag ~= nil and tag ~= "PvP"
@@ -271,7 +270,6 @@ local function AddProgress(entries, item)
 	Add(entries, { bar = count.done, max = count.total, label = ("%d of %d quests done"):format(count.done, count.total) })
 end
 
--- The flight master of the player's side nearest to a zone, measured in the world, or nil.
 -- Where life in a zone is: the middle of its quest givers. The middle of the map can be open sea.
 local middles = {}
 local function Middle(mapID)
