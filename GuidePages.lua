@@ -470,6 +470,28 @@ local function AddGathering(entries, mapID)
 	end
 end
 
+-- For a cook: the ingredients found here for the recipes that still raise your skill.
+local function AddCooking(entries, mapID)
+	local cooks = false
+	for _, trade in ipairs(mapID and ns.MyTrades() or {}) do
+		cooks = cooks or ns.IsCooking(trade.skill)
+	end
+	local found = cooks and ns.CookIngredients({ mapID }) or {}
+	if #found == 0 then
+		return
+	end
+	Add(entries, { heading = ("Cooking here (%d)"):format(#found) })
+	for index = 1, math.min(#found, MAX_GATHER) do
+		Add(entries, ns.CookRow(found[index], { mapID }))
+	end
+	Add(entries, {
+		name = "Every ingredient for your recipes",
+		onClick = function()
+			ns.OpenCraft(ns.COOKING, nil, "ingredients")
+		end,
+	})
+end
+
 -- For a hunter: the beasts to tame here, and what each brings to Beast Training.
 local function AddBeasts(entries, mapID)
 	if not (mapID and ns.IsHunter()) then
@@ -591,6 +613,7 @@ function ns.ZoneEntries(name)
 	AddDungeons(entries, mapID)
 	AddRecipes(entries, mapID)
 	AddGathering(entries, mapID)
+	AddCooking(entries, mapID)
 	AddBeasts(entries, mapID)
 	AddChains(entries, name)
 	if not zone and #entries == 1 then
@@ -693,6 +716,7 @@ function ns.ItemFooter(item)
 		AddDungeons(entries, mapID)
 		AddRecipes(entries, mapID)
 		AddGathering(entries, mapID)
+		AddCooking(entries, mapID)
 		AddChains(entries, item.name)
 	end
 	return entries

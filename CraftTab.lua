@@ -11,6 +11,7 @@ local TOO_HIGH = 1000 -- sorts what you cannot learn yet after the rest
 local MAP_PART = 0.36 -- of the page height
 
 local GATHER = { key = "gather", title = "Gathering" } -- the nodes of Herbalism, Mining, Fishing and Skinning
+local INGREDIENTS = { key = "ingredients", title = "Ingredients" } -- Cooking: where what your recipes need comes from
 local FILTERS = {
 	{ key = "missing", title = "Missing" },
 	{ key = "known", title = "Known" },
@@ -232,9 +233,35 @@ local function ShowGatherList()
 	panel.list:Fill(rows, table.concat({ skill, filter, place, tostring(placeMap), search }, "/"))
 end
 
+-- Cooking: the ingredients of the recipes that still raise your skill, and where they come from.
+local function ShowIngredientList()
+	local maps = WantedMaps()
+	local list, teaching = ns.CookIngredients(maps, search)
+	local rows = {}
+	for index = 1, math.min(MAX_ROWS, #list) do
+		rows[index] = ns.CookRow(list[index], maps)
+		rows[index].selected = list[index].entry == open
+		local entry = list[index].entry
+		rows[index].onClick = function() -- its page beside the list, as a node's
+			Select(entry)
+		end
+	end
+	if #rows == 0 then
+		local text = teaching == 0 and "No recipe you know raises your skill any more: Missing shows the ones to learn."
+			or search ~= "" and "No ingredient matches the search."
+			or maps and "None of their ingredients is found there. Try Anywhere."
+			or "Nothing found."
+		table.insert(rows, { text = text, faded = true })
+	end
+	table.insert(rows, 1, { heading = ("Ingredients for %d %s that still raise your skill"):format(teaching, teaching == 1 and "recipe" or "recipes") })
+	panel.list:Fill(rows, table.concat({ skill, filter, place, tostring(placeMap), search }, "/"))
+end
+
 local function ShowList()
 	if filter == "gather" then
 		return ShowGatherList()
+	elseif filter == "ingredients" then
+		return ShowIngredientList()
 	end
 	local rows, level = {}, ns.SkillLevel(skill)
 	local list = FindRecipes()
@@ -451,8 +478,13 @@ function Show()
 		for _, option in ipairs(hasRecipes and FILTERS or {}) do
 			table.insert(filters, option)
 		end
-		panel.sorts:SetShown(filter ~= "gather") -- best for your skill, always
-		panel.find.Instructions:SetText(filter == "gather" and "Find what to gather" or "Find a recipe or where it is learned")
+		if ns.IsCooking(skill) then
+			table.insert(filters, INGREDIENTS)
+		elseif filter == "ingredients" then
+			filter = "missing"
+		end
+		panel.sorts:SetShown(filter ~= "gather" and filter ~= "ingredients") -- best for your skill, always
+		panel.find.Instructions:SetText(filter == "gather" and "Find what to gather" or filter == "ingredients" and "Find an ingredient" or "Find a recipe or where it is learned")
 		panel.filters:Fill(filters, filter, function(chosen)
 			filter = chosen.key
 			Keep()
@@ -482,12 +514,12 @@ function Show()
 end
 
 -- Opens a profession from another page, with what is missing on a map when one is given.
--- isGathering: its nodes there rather than its recipes.
-function ns.OpenCraft(newSkill, mapID, isGathering)
+-- wanted: true for its nodes there rather than its recipes, or the name of a view ("ingredients").
+function ns.OpenCraft(newSkill, mapID, wanted)
 	if newSkill ~= skill then
 		ClearSearch()
 	end
-	skill, open, filter = newSkill, nil, isGathering and "gather" or "missing"
+	skill, open, filter = newSkill, nil, wanted == true and "gather" or wanted or "missing"
 	placeMap, place = mapID or placeMap, mapID and "map" or "any"
 	ns.OpenTab("professions")
 end

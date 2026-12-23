@@ -286,8 +286,44 @@ function LimitRow(key)
 	}
 end
 
--- A craft's shop: what you ask when you use your own materials, and who is never invited.
+-- Who this craft invites: its own switch, or the one for every service until it is set.
+local INVITES = {
+	{ kind = "whisper", name = "Invite people who whisper you", own = "Whispers for something you can make: invited at once",
+		all = { [true] = "As for every service: on", [false] = "As for every service: off" } },
+	{ kind = "chat", name = "Invite people asking in chat", own = "Trade, General, say and yell, anywhere in town: invited at once",
+		all = { [true] = "As for every service: only people near you. Click for Trade too", [false] = "As for every service: off. Click to turn it on, Trade too" } },
+}
+
+local function InviteRow(service, invite)
+	local isOn, isOwn = ns.CraftInvite(service.key, invite.kind)
+	local sub = isOwn and invite.own or invite.all[isOn]
+	if invite.kind == "chat" and not (ns.Shop and ns.Shop.db and ns.Shop.db.profile.readChannels) then
+		sub = "Watch Trade, General, say and yell is off (Finding customers): only whispers are heard"
+	end
+	return {
+		icon = "common-icon-checkmark", gray = not isOn, -- as the switches for every service
+		name = invite.name,
+		sub = sub,
+		right = not isOwn and OFF_COLOR .. "As for all|r" or isOn and ON_COLOR .. "On|r" or OFF_COLOR .. "Off|r",
+		onClick = function() -- set here: on first, then on and off for this craft alone
+			ns.SetCraftInvite(service.key, invite.kind, not (isOwn and isOn))
+		end,
+		onEnter = function(row)
+			GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+			GameTooltip:SetText(invite.name)
+			GameTooltip:AddLine(invite.own .. ", for " .. service.name .. " alone. Off: they wait in the Shop Window for your click.", 1, 1, 1, true)
+			GameTooltip:AddLine("Unasked invites can get you reported. Click to turn it " .. ((isOwn and isOn) and "off." or "on."), 0.6, 0.8, 1, true)
+			GameTooltip:Show()
+		end,
+	}
+end
+
+-- A craft's shop: who it invites, what you ask when you use your own materials.
 function CraftShop(entries, service)
+	Add(entries, { heading = "Who is invited for " .. service.name:lower() })
+	for _, invite in ipairs(INVITES) do
+		Add(entries, InviteRow(service, invite))
+	end
 	local markup = ns.ServiceMarkup(service.key)
 	Add(entries, { heading = "Selling " .. service.name:lower() })
 	Add(entries, {
@@ -363,16 +399,16 @@ local function ServicePage(service)
 	for _, item in ipairs(Demand(service.key)) do
 		table.insert(item.canDo and done or wanted, item)
 	end
+	if #done > 0 then -- what you can sell them first; what you lack below
+		Add(entries, { heading = ("Asked for, and yours (%d)"):format(#done) })
+		for index = 1, math.min(MAX_DEMAND, #done) do
+			Add(entries, DemandEntry(done[index]))
+		end
+	end
 	if #wanted > 0 then
 		Add(entries, { heading = ("Asked for, not yet yours (%d)"):format(#wanted) })
 		for index = 1, math.min(MAX_DEMAND, #wanted) do
 			Add(entries, DemandEntry(wanted[index]))
-		end
-	end
-	if #done > 0 then
-		Add(entries, { heading = ("Asked for, and yours (%d)"):format(#done) })
-		for index = 1, math.min(MAX_DEMAND, #done) do
-			Add(entries, DemandEntry(done[index]))
 		end
 	end
 	AddEarned(entries, service.key)

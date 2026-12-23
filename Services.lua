@@ -696,6 +696,31 @@ local function CanInvite(name)
 	return true
 end
 
+-- Who a craft invites, for this character: invite[key] = { whisper = true/false, chat = true/false }.
+-- Not set: as the shop's own switches say for every service (Invite people who whisper you, Invite
+-- people asking in chat right away). A craft's own chat switch on invites from Trade too, wherever
+-- they stand: a craft is made when they come to you, so they need not be near.
+local INVITE_SETTING = { whisper = "autoInvite", chat = "inviteChat" }
+
+-- Returns whether it invites, and whether that is the craft's own choice.
+function ns.CraftInvite(key, kind)
+	local own = Mine().invite and Mine().invite[key]
+	if own and own[kind] ~= nil then
+		return own[kind], true
+	end
+	return ShopSetting(INVITE_SETTING[kind]) == true, false
+end
+
+function ns.SetCraftInvite(key, kind, isOn)
+	local mine = Mine()
+	mine.invite = mine.invite or {}
+	mine.invite[key] = mine.invite[key] or {}
+	mine.invite[key][kind] = isOn
+	if ns.RefreshServices then
+		ns.RefreshServices()
+	end
+end
+
 -- Customers at a time, for this character: limit.all for every service together, and
 -- limit[key] for one, never above all. Nothing set: no limit but the group's own size.
 local PENDING = 60 -- an invite not answered yet counts this long
@@ -803,7 +828,8 @@ end
 -- where: "whisper", "say", "yell", "general", "trade" or another channel; guid: the sender's.
 -- Like PortalShop, only people near you are invited at once: in say, yell or General, close enough
 -- to see, or saying they are in your city. Trade reaches every city, so a request there without
--- that is listed, for you to invite with a click.
+-- that is listed, for you to invite with a click, unless a craft's own switch invites from chat
+-- (ns.CraftInvite): then Trade is invited too.
 function ns.HearRequest(sender, text, isWhisper, where, guid)
 	local name = Short(sender)
 	if name == "" or name == UnitName("player") then
@@ -844,9 +870,9 @@ function ns.HearRequest(sender, text, isWhisper, where, guid)
 			result = said and GetTime() - said.at < 2 and said.result or "shop"
 		elseif not isWhisper and not ShopSetting("readChannels") then
 			result = "not watching" -- Watch Trade, General, say and yell is off
-		elseif not (isNear or request.from == "here")
-			or isWhisper and not ShopSetting("autoInvite") -- Answer whispers and invite
-			or not isWhisper and not ShopSetting("inviteChat") then -- Invite people asking near you right away
+		elseif isWhisper and not ns.CraftInvite(request.service, "whisper") -- Invite people who whisper you
+			or not isWhisper and not ns.CraftInvite(request.service, "chat") -- Invite people asking in chat
+			or not (isNear or request.from == "here" or select(2, ns.CraftInvite(request.service, "chat"))) then -- far, unless the craft says Trade too
 			result = "listed"
 			customers[name] = { request = request, at = GetTime(), isLead = true }
 		elseif not ns.ServiceHasRoom(request.service) then -- as many customers as you take at a time
