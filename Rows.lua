@@ -369,7 +369,7 @@ function CREATE.name(rows)
 	link.name:SetPoint("TOPRIGHT", link.right, "TOPLEFT", -6, 1)
 	link.sub = ns.ui.AddText(link, ns.Font("GameFontHighlightSmall"), ns.ui.FADED_INK)
 	link.sub:SetPoint("TOPLEFT", 24, -19)
-	link.sub:SetPoint("TOPRIGHT", -4, -19)
+	link.sub:SetJustifyV("TOP") -- the lines it shows sit under the name, even when a third is cut off
 	-- entry.meter = { done, total }: a thin bar under the name, as in a game's completion screen.
 	link.meter = CreateFrame("StatusBar", nil, link)
 	link.meter:SetHeight(METER_HEIGHT)
@@ -536,9 +536,17 @@ function FILL.name(link, entry, width)
 		link.meter:SetValue(entry.meter[1])
 		meterRoom = METER_HEIGHT + 4
 	end
+	-- The width is given, not left to the anchors, so the text is measured as it will be drawn: a row
+	-- laid out before the page is would measure two lines as one, and the next row would cover the second.
+	link.sub:ClearAllPoints()
 	link.sub:SetPoint("TOPLEFT", 24 + x, -(nameHeight + 6 + meterRoom))
-	link.sub:SetPoint("TOPRIGHT", entry.onMap and -PIN_ROOM - 4 or -4, -(nameHeight + 6 + meterRoom)) -- clear of the map pin
-	local height = entry.sub and math.max(LINK_HEIGHT, nameHeight + meterRoom + link.sub:GetStringHeight() + 12) or math.max(SHORT_LINK_HEIGHT, nameHeight + meterRoom + 9)
+	link.sub:SetWidth(width - 24 - x - (entry.onMap and PIN_ROOM + 4 or 4)) -- clear of the map pin
+	local subHeight = 0
+	if entry.sub then
+		subHeight = link.sub:GetStringHeight() -- at most the two lines shown, the second ending in "..." when cut
+		link.sub:SetHeight(subHeight)
+	end
+	local height = entry.sub and math.max(LINK_HEIGHT, nameHeight + meterRoom + subHeight + 12) or math.max(SHORT_LINK_HEIGHT, nameHeight + meterRoom + 9)
 	link:SetHeight(height)
 	return height
 end

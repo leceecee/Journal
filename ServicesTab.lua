@@ -291,7 +291,7 @@ end
 local INVITES = {
 	{ kind = "whisper", name = "Invite people who whisper you", own = "Whispers for something you can make: invited at once",
 		all = { [true] = "As for every service: on", [false] = "As for every service: off" } },
-	{ kind = "chat", name = "Invite people asking in chat right away", own = "Trade, General, say and yell, anywhere in town: invited at once",
+	{ kind = "chat", name = "Invite people asking in chat", own = "Trade, General, say and yell, anywhere in town: invited at once",
 		all = { [true] = "As for every service: only people near you. Click for Trade too", [false] = "As for every service: off. Click to turn it on, Trade too" } },
 }
 

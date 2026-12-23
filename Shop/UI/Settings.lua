@@ -162,7 +162,7 @@ Settings.CUSTOMERS = {
     hint = L["One whisper per player every 30 minutes. They get the invite once they answer."],
   },
   {
-    key = "inviteChat", text = L["Invite people asking in chat right away"],
+    key = "inviteChat", text = L["Invite people asking in chat"],
     hint = L["Say, yell, General and routes from your city. Off: they wait in the shop window. Unasked invites can get you reported."],
   },
   { key = "declineInvites", text = L["Decline group invites and invite them instead"], hint = L["You stay the leader, so your portal works for the whole group."] },
