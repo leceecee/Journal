@@ -37,11 +37,11 @@ local function OfferText(service)
 		return service.count == 1 and "1 portal" or ("%d portals"):format(service.count)
 	elseif service.key == "supplies" then
 		local parts = {}
+		if service.food > 0 then -- food first, as in the service's name
+			table.insert(parts, ("food to level %d"):format(service.food))
+		end
 		if service.water > 0 then
 			table.insert(parts, ("water to level %d"):format(service.water))
-		end
-		if service.food > 0 then
-			table.insert(parts, ("food to level %d"):format(service.food))
 		end
 		return table.concat(parts, ", "):gsub("^%l", string.upper)
 	end

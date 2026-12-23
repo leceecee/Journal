@@ -459,7 +459,7 @@ local function CreateFooter(window)
 	footer.post = CreateFrame("Button", nil, footer, "UIPanelButtonTemplate")
 	footer.post:SetSize(80, 22)
 	footer.post:SetPoint("LEFT")
-	footer.post:SetText("Post advert")
+	footer.post:SetText("Post ad") -- "Post advert" does not fit the button
 	footer.post:SetScript("OnClick", function()
 		ns.Shop.Ads:Advertise() -- the game only lets a click or a key post to a channel
 	end)

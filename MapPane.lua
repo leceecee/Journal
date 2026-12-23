@@ -702,6 +702,7 @@ function Refresh()
 		or not source and search == "" and not IsEverywhere() and ("None in %s."):format(MapName(area))
 		or "No quests found."
 	panel.back:SetShown(option ~= nil)
+	panel.heading:SetPoint("TOPRIGHT", panel.interests, "BOTTOMRIGHT", option ~= nil and -70 or 0, -12) -- the room of Back and the star, when they show
 	panel.pin:SetShown(option ~= nil and option.itemID ~= nil) -- an item opened from Items can be starred here
 	if option and option.itemID then
 		panel.pin:SetPinned(ns.IsPlanned({ kind = "item", key = option.itemID }))

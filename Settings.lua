@@ -259,7 +259,7 @@ local function CreatePage()
 	end)
 
 	Header("With the game")
-	AddCheckbox("keyOpensJournal", "The quest log key opens Journal", "The key you open the game's quest log with (L) opens the book instead. Your key bindings stay as they are: the game's own quest log is a row on Today.")
+	AddCheckbox("keyOpensJournal", "Quest log key opens Journal", "The key you open the game's quest log with (L) opens the book instead. Your key bindings stay as they are: the game's own quest log is a row on Today.")
 	AddCheckbox("journalOpensQuests", "Journal opens quests", "Clicking a quest on the objective tracker, or anywhere the game would open its own quest page, opens it in the book instead. In a fight the game's page opens as usual.")
 	AddCheckbox("journalOpensItems", "Journal opens items", "Clicking an item linked in chat opens its page in the book. An item Journal does not know opens the game's small window, as before. Shift- and Ctrl-click stay the game's, and so does any click in a fight.")
 	AddCheckbox("worldMapPursuits", "Pursuits on the world map", "The game's world map shows where your pursued quests are picked up, with the quests of pursued chains, dungeons and zones, a pursued dungeon's entrance and your marks.")
@@ -282,7 +282,7 @@ local function CreatePage()
 	Header("Records")
 	AddCheckbox("recordDeaths", "Record deaths", "Each death is written down with the killing blow, for the Deaths page and the diary.")
 
-	layout:AddInitializer(CreateSettingsButtonInitializer("", "Put the book back in the middle", function()
+	layout:AddInitializer(CreateSettingsButtonInitializer("", "Centre the book", function()
 		if JournalCharDB then
 			JournalCharDB.bookPosition = nil
 		end

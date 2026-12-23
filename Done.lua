@@ -183,7 +183,7 @@ local function RightPage(bundle)
 		entry.name, entry.badge = part.name, part.done == part.total and "common-icon-checkmark" or nil
 		entry.right = Percent(part.done, part.total) .. "%"
 		entry.meter = { part.done, part.total }
-		entry.sub = ("%d of %d %s"):format(part.done, part.total, bundle.unit == "chains" and "steps" or "quests")
+		entry.sub = ("%d of %d %s"):format(part.done, part.total, (bundle.unit == "chains" and "step" or "quest") .. (part.total == 1 and "" or "s"))
 		entry.dim = part.done == 0
 		entry.onClick = function()
 			ns.OpenItem(part.item)

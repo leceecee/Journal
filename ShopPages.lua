@@ -310,7 +310,7 @@ function PAGES.ads(entries)
 	local shop = ns.Shop
 	local Settings, profile, Ads = shop.Settings, shop.db.profile, shop.Ads
 	Add(entries, { title = "Adverts" })
-	Add(entries, { text = "An advert goes out only when you press Post advert in the shop window. It goes to the channels turned on here.", faded = true })
+	Add(entries, { text = "An advert goes out only when you press Post ad in the shop window. It goes to the channels turned on here.", faded = true })
 	Add(entries, { heading = "Your advert" })
 	Field(entries, "Text", Ads:Text(), "Your advert (empty: the usual one, with your portals and price):",
 		Settings.SetAdText)
@@ -599,7 +599,7 @@ end
 local TITLES = {
 	customers = { "Finding customers", "Who is invited, and how your group is kept", "groupfinder-icon-friend" },
 	whispers = { "Whispers", "What customers of your portals, food and water read", "communities-icon-chat" },
-	ads = { "Adverts", "Only when you press Post advert, or Repeat is on", "communities-icon-notification" },
+	ads = { "Adverts", "Only when you press Post ad, or Repeat is on", "communities-icon-notification" },
 	earnings = { "Earnings", "Every service: by month, by day and sale by sale", "Coin-Gold" },
 	requests = { "Requests heard", "Everyone who asked, and what came of it", "communities-icon-searchmagnifyingglass" },
 	blocked = { "Block list", "Players never invited, for any service", "common-icon-redx" },
