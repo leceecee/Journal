@@ -159,6 +159,36 @@ local function IsInHolidayDates(name)
 	return false
 end
 
+-- When the holiday next starts, from the game's holiday table: a time(), or nil when the table has no later date.
+function ns.HolidayNext(name)
+	local ok, now = pcall(C_DateAndTime.GetCurrentCalendarTime)
+	if not (ok and now and ns.HOLIDAY_DATES and ns.HOLIDAY_DATES[name]) then
+		return nil
+	end
+	local clock, soonest = time({ year = now.year, month = now.month, day = now.monthDay, hour = now.hour, min = now.minute }), nil
+	for _, date in ipairs(ns.HOLIDAY_DATES[name]) do
+		local year, month, day, hour = unpack(date)
+		for _, startYear in ipairs(year == 0 and { now.year, now.year + 1 } or { year }) do
+			local start = time({ year = startYear, month = month, day = day, hour = hour, min = 0 })
+			if start > clock and (not soonest or start < soonest) then
+				soonest = start
+			end
+		end
+	end
+	return soonest
+end
+
+-- For a quest whose event is not on now: "Darkmoon Faire from 4 January" (the next date in the game's
+-- holiday table), or "only during Darkmoon Faire" when the table has none. Nil when it is on, or has no event.
+function ns.EventWait(questID)
+	local event = (ns.QUEST_MAP[questID] or {}).event
+	if type(event) ~= "string" or ns.HolidayToday(event) then
+		return nil
+	end
+	local back = ns.HolidayNext(event)
+	return back and ("%s from %s"):format(event, ns.Date("%d %B", back)) or ("only during %s"):format(event)
+end
+
 function ns.HolidayToday(name)
 	if not (C_Calendar and C_Calendar.GetNumDayEvents and C_Calendar.GetMonthInfo and C_DateAndTime) then
 		return IsInHolidayDates(name)

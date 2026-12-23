@@ -9,6 +9,29 @@ ns.QUEST_FILTERS = {
 	{ key = "chain", title = "Part of a chain" },
 	{ key = "travel", title = "Leads elsewhere" },
 }
+-- The views of a quest list: with the party's, while someone in it runs Journal and the setting is on.
+local PARTY_FILTER = { key = "party", title = "My party can do" }
+local function HasPartyView()
+	return ns.Setting("partyCanDo") and ns.PartyHasJournal()
+end
+function ns.QuestFilters()
+	if not HasPartyView() then
+		return ns.QUEST_FILTERS
+	end
+	local filters = { unpack(ns.QUEST_FILTERS) }
+	table.insert(filters, PARTY_FILTER)
+	return filters
+end
+
+-- The view shown for the one chosen: the party's only while it is there (after a reload, once their
+-- Journals have spoken), all quests until then. The choice itself is kept.
+function ns.ShownQuestFilter(filter)
+	if filter == "party" and not HasPartyView() then
+		return "all"
+	end
+	return filter
+end
+
 ns.QUEST_SORTS_BY = {
 	{ key = "status", title = "By status" },
 	{ key = "level", title = "By level" },
@@ -30,7 +53,7 @@ local STATUS = {
 	{ key = "active", title = "Still to do" },
 	{ key = "ready", title = "Ready to pick up", isFoldedByDefault = true },
 	{ key = "easy", title = "To pick up, far below your level", isFoldedByDefault = true },
-	{ key = "elsewhere", title = "Picked up in other zones", isFoldedByDefault = true },
+	{ key = "elsewhere", title = "To pick up in other zones", isFoldedByDefault = true },
 	{ key = "later", title = "Not yet", isFoldedByDefault = true },
 	{ key = "done", title = "Done", isFoldedByDefault = true },
 }
@@ -67,10 +90,29 @@ local function IsElsewhere(item, questID)
 	return item.kind == "zones" and not (start and IsInZone(start.map, item.name))
 end
 
--- How a quest that is ready to pick up is grouped in a zone: easy, elsewhere or ready.
+-- A quest nobody gives, that starts from an item (writs, tokens): in a zone it only comes up
+-- because something it needs is found there. It is to pick up only in its own zone of the quest
+-- log, or once you carry its item; elsewhere it is found by searching.
+local function IsStray(item, questID)
+	local quest, info = ns.QUEST_MAP[questID], ns.QUEST_INFO[questID]
+	if not quest or quest.at or not quest.from or (info and ns.ZoneName(info[3]) == item.name) then
+		return false
+	end
+	for _, itemID in ipairs(quest.from) do
+		if C_Item.GetItemCount(itemID, true) > 0 then
+			return false
+		end
+	end
+	return true
+end
+
+-- How a quest that is ready to pick up is grouped in a zone: easy, elsewhere or ready;
+-- "stray" is not listed at all.
 local function ReadyKind(item, questID, level)
 	if item.kind ~= "zones" then
 		return "ready"
+	elseif IsStray(item, questID) then
+		return "stray"
 	elseif IsElsewhere(item, questID) then
 		return "elsewhere"
 	end
@@ -104,7 +146,7 @@ end
 ns.ItemQuestIDs = QuestIDs
 
 function ns.OpenCount(item)
-	local count = { ready = 0, active = 0, easy = 0, elsewhere = 0 }
+	local count = { ready = 0, active = 0, easy = 0, elsewhere = 0, stray = 0 }
 	for _, questID in ipairs(QuestIDs(item)) do
 		local state = ns.QuestState(questID)
 		local info = ns.QUEST_INFO[questID]
@@ -234,7 +276,7 @@ local function QuestRow(item, quest, options)
 	if kind and not (item.kind == "dungeons" and kind ~= "Elite" and kind:sub(1, 5) ~= "Group") then -- a dungeon's page says it already
 		text = kind .. ", " .. text
 	end
-	local tag = quest.tags[options.filter] or (quest.note ~= "" and quest.note)
+	local tag = quest.tags[ns.ShownQuestFilter(options.filter)] or (quest.note ~= "" and quest.note)
 	local entry = ns.QuestEntry(quest.id, quest.state, "")
 	entry.sub = tag and (tag .. " - " .. text) or text
 	entry.selected = quest.id == options.selectedID
@@ -254,7 +296,7 @@ local function RunText(count)
 		return ("Nothing left but to hand in %d quests."):format(count.finished)
 	end
 	local parts = {}
-	for _, part in ipairs({ { count.finished, "%d to hand in" }, { count.active, "%d still to do" }, { count.ready, "%d to pick up" }, { count.easy, "%d far below your level" }, { count.elsewhere, "%d picked up elsewhere" }, { count.later, "%d later" } }) do
+	for _, part in ipairs({ { count.finished, "%d to hand in" }, { count.active, "%d still to do" }, { count.ready, "%d to pick up" }, { count.easy, "%d far below your level" }, { count.elsewhere, "%d to pick up elsewhere" }, { count.later, "%d later" } }) do
 		if part[1] > 0 then
 			table.insert(parts, part[2]:format(part[1]))
 		end
@@ -265,23 +307,31 @@ end
 -- options: filter, sort, isReversed, search, selectedID.
 -- Returns page entries and the IDs of the listed quests, in the same order.
 function ns.Ledger(item, options)
-	local quests, count = {}, { finished = 0, active = 0, ready = 0, easy = 0, elsewhere = 0, later = 0, done = 0, closed = 0 }
+	local filter = ns.ShownQuestFilter(options.filter)
+	local quests, count = {}, { finished = 0, active = 0, ready = 0, easy = 0, elsewhere = 0, stray = 0, later = 0, done = 0, closed = 0 }
 	for _, questID in ipairs(QuestIDs(item)) do
 		local quest = Describe(item, questID)
-		quest.readyKind = quest.status == "ready" and ReadyKind(item, questID, quest.level) or nil
-		local kind = quest.readyKind or quest.status
+		local kind = quest.status == "ready" and ReadyKind(item, questID, quest.level) or quest.status
+		quest.readyKind = quest.status == "ready" and (kind == "stray" and "elsewhere" or kind) or nil -- found by a search: with the other zones
 		count[kind] = count[kind] + 1
-		local isListed = quest.status ~= "closed" and (quest.status ~= "done" or item.kind ~= "zones" or options.search ~= "")
+		-- A zone's list leaves out what you have done, but not in the party's view: done by you, not by them.
+		local isListed = quest.status ~= "closed" and (kind ~= "stray" or options.search ~= "") and (quest.status ~= "done" or item.kind ~= "zones" or options.search ~= "" or filter == "party")
 		if isListed then
 			quest.tags = ns.QuestTags(questID)
-			if (options.filter == "all" or quest.tags[options.filter]) and (options.search == "" or MatchesSearch(quest, options.search)) then
+		end
+		if isListed and (options.search == "" or MatchesSearch(quest, options.search)) then
+			if filter == "party" then -- who can pick it up, as their own Journal says
+				local names = ns.PartyCanDo(questID)
+				quest.tags.party = names and (table.concat(names, ", ") .. " can pick it up") or nil
+			end
+			if filter == "all" or quest.tags[filter] then
 				table.insert(quests, quest)
 			end
 		end
 	end
 
 	local entries, ids = { { text = RunText(count) } }, {}
-	if item.kind == "chains" and options.sort == "status" and options.filter == "all" and options.search == "" then
+	if item.kind == "chains" and options.sort == "status" and filter == "all" and options.search == "" then
 		table.insert(entries, { heading = "Steps" })
 		for _, entry in ipairs(ns.StepEntries(item, options.selectedID)) do
 			table.insert(entries, entry)
@@ -416,8 +466,12 @@ function ns.Ledger(item, options)
 		end
 	end
 	if #ids == 0 then
-		local isFiltered = options.filter ~= "all" or options.search ~= ""
-		table.insert(entries, { text = isFiltered and "No quests here match. Choose All to see the rest." or "No quests here right now.", faded = true })
+		local isFiltered = filter ~= "all" or options.search ~= ""
+		local text = isFiltered and "No quests here match. Choose All to see the rest." or "No quests here right now."
+		if filter == "party" and options.search == "" then
+			text = "None here your party can pick up, as far as their Journals have said."
+		end
+		table.insert(entries, { text = text, faded = true })
 	end
 	return entries, ids
 end

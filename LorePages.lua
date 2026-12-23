@@ -179,6 +179,7 @@ local function ChanceText(chance, sample)
 	end
 	return ("%s%g%%"):format(mark, chance)
 end
+ns.ChanceText = ChanceText
 
 -- Explains the marks above, for lists that use them: { { id, chance, sample }, ... }
 local function ChanceNote(sources)
@@ -799,7 +800,7 @@ function ns.GatherText(line)
 	end
 	local price = ns.PriceInfo(line.id).price
 	if price then
-		table.insert(ways, ("%s at the auction house"):format(ns.Money(price * line.missing)))
+		table.insert(ways, ("%s at the auction house"):format(ns.MoneyThen(price * line.missing)))
 	end
 	return ("%d missing%s"):format(line.missing, ways[1] and ": " .. table.concat(ways, ", or ") or "")
 end
@@ -884,7 +885,7 @@ local function AddMaterials(entries, recipe)
 	end
 	if worth then
 		local source = ns.PriceSourceText({ recipe.item })
-		table.insert(lines, "The result sells for about " .. ns.Money(worth) .. " after the auction cut" .. (source and (" (" .. source .. ")") or ""))
+		table.insert(lines, "The result sells for about " .. ns.MoneyThen(worth) .. " after the auction cut" .. (source and (" (" .. source .. ")") or ""))
 	end
 	if cost and worth then
 		table.insert(lines, (worth >= cost and "Profit: %s" or "Loss: %s"):format(ns.Money(math.abs(worth - cost))))
@@ -1063,7 +1064,7 @@ function PAGE.creature(creature)
 		table.insert(about, "Only during " .. creature.event)
 	end
 	if creature.money > 0 then
-		table.insert(about, ("Carries about %s in coins"):format(ns.Money(creature.money)))
+		table.insert(about, ("Carries about %s in coins"):format(ns.MoneyThen(creature.money)))
 	end
 	table.insert(about, (KillText(creature)))
 	Add(main, { text = table.concat(about, "\n"), faded = true })
@@ -1373,7 +1374,7 @@ function ns.BossPage(dungeon, index)
 	Add(main, { title = creature.name })
 	local about = { ("%s, %s, boss %d of %d"):format(creature.low > 0 and LevelText(creature) or "Boss", dungeon.name, index, #bosses) }
 	if creature.money > 0 then
-		table.insert(about, ("Carries about %s in coins"):format(ns.Money(creature.money)))
+		table.insert(about, ("Carries about %s in coins"):format(ns.MoneyThen(creature.money)))
 	end
 	Add(main, { text = table.concat(about, "\n"), faded = true })
 	local story = ns.BOSS_LORE and ns.BOSS_LORE[boss.id]

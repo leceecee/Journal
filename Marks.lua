@@ -64,6 +64,43 @@ function ns.ForgetQuestMarks(questID)
 	end
 end
 
+-- A quest's marked stops go as you pass them: the pick-up once the quest is in the log, its goals
+-- once they are complete, all of them once it is handed in.
+local function IsPassed(mark)
+	if mark.kind ~= "quest" then
+		return false
+	end
+	local state = ns.QuestState(mark.key)
+	if state == "done" then
+		return true
+	elseif state ~= "active" then
+		return false
+	end
+	return mark.stop == "Pick up" or (mark.stop ~= "Hand in" and C_QuestLog.IsComplete(mark.key))
+end
+
+function ns.TidyMarks()
+	local marks, isChanged = Saved(), false
+	for index = #marks, 1, -1 do
+		if IsPassed(marks[index]) then
+			table.remove(marks, index)
+			isChanged = true
+		end
+	end
+	return isChanged
+end
+
+local tidier = CreateFrame("Frame")
+tidier:SetScript("OnEvent", function()
+	if ns.TidyMarks() then
+		ns.RefreshWorldMap()
+		ns.RefreshBook()
+	end
+end)
+for _, event in ipairs({ "PLAYER_LOGIN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE" }) do
+	tidier:RegisterEvent(event)
+end
+
 -- The spot a mark stands for, or nil when the database no longer has it.
 local function Find(mark)
 	if mark.kind == "place" then

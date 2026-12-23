@@ -54,7 +54,7 @@ local function Matches(day)
 	for _, questID in ipairs(record.quests or {}) do
 		table.insert(quests, (ns.QuestTitle(questID)) or "")
 	end
-	return ns.Matches(search, date("%A %d %B", day.time), ns.DayText(day), record.note or "", table.concat(quests, " "),
+	return ns.Matches(search, ns.Date("%A %d %B", day.time), ns.DayText(day), record.note or "", table.concat(quests, " "),
 		table.concat(record.zones or {}, " "), table.concat(Names(record.treasures), " "), table.concat(Names(record.bosses), " "), table.concat(Names(record.recipes), " "))
 end
 
@@ -207,7 +207,7 @@ end
 
 local function ShowDay(day, isToday)
 	local isWide, record = ns.ui.IsWide(), day.record or {}
-	local entries = { { title = date("%A %d %B", day.time) }, { text = Story(day, isToday) } }
+	local entries = { { title = ns.Date("%A %d %B", day.time) }, { text = Story(day, isToday) } }
 	AddNamed(entries, "Treasures", record.treasures)
 	AddNamed(entries, "Bosses", record.bosses)
 	AddNamed(entries, "Learned", record.recipes)
@@ -216,9 +216,10 @@ local function ShowDay(day, isToday)
 	if #(record.quests or {}) > 0 then
 		local groups = QuestGroups(record)
 		local count = ("Quests finished (%d)"):format(#record.quests)
-		Add(quests, isWide and { title = count } or { text = count }) -- its own page when wide, under the gold when not
+		Add(quests, isWide and { title = count } or { heading = count }) -- its own page when wide, under the gold when not
 		for _, group in ipairs(groups) do
-			Add(quests, { heading = ("%s (%d)"):format(group.zone, #group.quests) })
+			local zone = ("%s (%d)"):format(group.zone, #group.quests)
+			Add(quests, isWide and { heading = zone } or { subheading = zone }) -- under the quests' own heading
 			for _, quest in ipairs(group.quests) do
 				local paid = {}
 				if quest.money > 0 then
@@ -296,7 +297,7 @@ function ns.ShowDiary(newSearch)
 			Add(entries, {
 				day = day,
 				earned = earned,
-				name = day == today and "Today" or date("%A %d %B", day.time),
+				name = day == today and "Today" or ns.Date("%A %d %B", day.time),
 				sub = NoteLine(day, text),
 				right = earned ~= 0 and (earned < 0 and "-" or "+") .. ns.Money(math.abs(earned)) or nil,
 				onClick = function()

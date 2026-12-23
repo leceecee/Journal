@@ -128,6 +128,19 @@ local function AddFinished(entries, quests)
 			table.insert(finished, quest)
 		end
 	end
+	-- The nearest hand-in first (FinishPlaces gives each quest's nearest place); those waiting for their event last.
+	finished = ns.NearestFirst(finished, function(quest, Distance)
+		local place = ns.FinishPlaces(quest.id)[1]
+		return place and place.map and Distance(place.map, place.x, place.y) or math.huge
+	end)
+	local now, waiting = {}, {}
+	for _, quest in ipairs(finished) do
+		table.insert(ns.EventWait(quest.id) and waiting or now, quest)
+	end
+	for _, quest in ipairs(waiting) do
+		table.insert(now, quest)
+	end
+	finished = now
 	Add(entries, { heading = ("Ready to hand in (%d)"):format(#finished) })
 	for _, quest in ipairs(finished) do
 		-- Where it is handed in, not the heading it sits under in the log.
@@ -139,7 +152,8 @@ local function AddFinished(entries, quests)
 			isElite = select(2, ns.QuestName(quest.id, quest.level, quest.title)),
 			levelColor = ns.QuestLevelInk(quest.id, quest.level),
 			questID = quest.id, -- shift-click links it in chat
-			sub = where and where ~= "" and ((place.giver and place.giver ~= "") and ("%s, %s"):format(place.giver, where) or where) or quest.zone,
+			-- A quest waiting for its event says when the event is back.
+			sub = table.concat({ where and where ~= "" and ((place.giver and place.giver ~= "") and ("%s, %s"):format(place.giver, where) or where) or quest.zone or "", ns.EventWait(quest.id) }, "; "):gsub("^; ", ""),
 			onClick = function()
 				ns.OpenQuest(quest.id)
 			end,
@@ -191,11 +205,12 @@ local function AddBags(entries, report)
 	local function Count(status)
 		return #ns.ItemsWithStatus(report, status)
 	end
-	local inUse, leftovers = Count("active") + Count("starter") + Count("upcoming"), Count("leftover") + Count("unknown")
+	local inUse, unknown = Count("active") + Count("starter") + Count("upcoming"), Count("unknown")
+	local leftovers = Count("leftover") + unknown
 	Add(entries, {
 		icon = leftovers > 0 and "questlog-questtypeicon-questfailed" or "questlog-questtypeicon-quest",
 		name = leftovers > 0 and (leftovers == 1 and "1 quest item you no longer need" or leftovers .. " quest items you no longer need") or "No quest item left over in your bags",
-		sub = (leftovers > 0 and "Safe to sell or throw away. " or "") .. (inUse > 0 and (inUse == 1 and "1 quest item" or inUse .. " quest items") .. " still needed" .. (Count("starter") > 0 and ", " .. Count("starter") .. " of them can start a quest" or "") or ""),
+		sub = (leftovers > 0 and (unknown > 0 and ("Check before deleting: no quest Journal knows of uses %s. "):format(leftovers == 1 and "it" or "them") or "Safe to sell or throw away. ") or "") .. (inUse > 0 and (inUse == 1 and "1 quest item" or inUse .. " quest items") .. " still needed" .. (Count("starter") > 0 and ", " .. Count("starter") .. " of them can start a quest" or "") or ""),
 		onClick = function()
 			ns.OpenTab(leftovers > 0 and "leftovers" or "items")
 		end,
@@ -204,6 +219,11 @@ end
 
 -- What was done and earned today, with the way to its page in the diary.
 local AWAY = 4 * 3600 -- a break this long makes "last time you played" worth telling
+
+-- A day as the book writes it, "Tuesday 1 December": the day of the month without the leading zero.
+function ns.Date(format, when)
+	return (date(format, when):gsub("%f[%w]0(%d)", "%1"))
+end
 
 -- "Last night at 00:09, 9 hours ago", "Yesterday at 21:40", "Friday 18 December at 20:15".
 function ns.WhenText(when)
@@ -216,7 +236,7 @@ function ns.WhenText(when)
 	elseif day == date("%Y-%m-%d", time() - 86400) then
 		return ("Yesterday at %s"):format(clock) .. ago
 	end
-	return ("%s at %s"):format(date("%A %d %B", when), clock)
+	return ("%s at %s"):format(ns.Date("%A %d %B", when), clock)
 end
 
 local function AddToday(entries)
@@ -238,7 +258,7 @@ local function AddToday(entries)
 	end
 	Add(entries, {
 		texture = "Interface\\Icons\\INV_Misc_Note_01",
-		name = date("%A %d %B"),
+		name = ns.Date("%A %d %B"),
 		sub = text ~= "" and text or (earned > 0 and "Sales so far. Click to write about the day." or "The day is young. Click to write about it."),
 		right = earned > 0 and "+" .. ns.Money(earned) or nil,
 		onClick = function()
@@ -453,7 +473,7 @@ local function AddLevelCard(entries)
 			tip = {
 				("%d finished quests give %s experience."):format(readyCount, BreakUpLargeNumbers(ready)),
 				("Everything in your log gives %s, %d%% of a level."):format(BreakUpLargeNumbers(all), all / needed * 100),
-				"As the game counts it for your level now.",
+				"Experience as the game gives it at your current level.",
 			},
 			onClick = function()
 				ns.OpenTab("log")
@@ -619,9 +639,10 @@ end
 
 -- Zones for your level that no quest in the log leads to.
 local function FreshZones(listed, limit)
-	local zones = {}
+	local zones, mapID = {}, C_Map.GetBestMapForUnit("player")
+	local here = mapID and ns.MapName(mapID) -- under "You are here" already, and not new to you
 	for _, zone in ipairs(ns.SuggestZones(30)) do
-		if not listed[zone.name] and #zones < limit then
+		if not listed[zone.name] and zone.name ~= here and #zones < limit then
 			table.insert(zones, zone)
 		end
 	end

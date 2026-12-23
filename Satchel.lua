@@ -106,7 +106,11 @@ function ns.SatchelItems(places)
 		item.quality = C_Item.GetItemQualityByID(id) or 1
 		item.icon = icon
 		item.kind = classID and C_Item.GetItemClassInfo(classID) or "Other"
-		table.insert(list, item)
+		if item.name then
+			table.insert(list, item)
+		elseif C_Item.RequestLoadItemDataByID then -- listed once the game has loaded it: the book is drawn again then (UI.lua)
+			C_Item.RequestLoadItemDataByID(id)
+		end
 	end
 	return list
 end
@@ -117,18 +121,26 @@ local SORTS = {
 	{ key = "count", title = "Most" },
 	{ key = "quality", title = "Quality" },
 }
+-- Right after login the game may not have every item loaded yet (seen once, never reproduced):
+-- an item missing a name or a kind sorts last rather than stopping the page.
+local function Before(first, second)
+	if first == nil or second == nil then
+		return first ~= nil and second == nil
+	end
+	return first < second
+end
 local ORDERS = {
 	kind = function(a, b)
-		return a.kind < b.kind or a.kind == b.kind and a.name < b.name
+		return Before(a.kind, b.kind) or a.kind == b.kind and Before(a.name, b.name)
 	end,
 	name = function(a, b)
-		return a.name < b.name
+		return Before(a.name, b.name)
 	end,
 	count = function(a, b)
-		return a.total > b.total or a.total == b.total and a.name < b.name
+		return a.total > b.total or a.total == b.total and Before(a.name, b.name)
 	end,
 	quality = function(a, b)
-		return a.quality > b.quality or a.quality == b.quality and a.name < b.name
+		return a.quality > b.quality or a.quality == b.quality and Before(a.name, b.name)
 	end,
 }
 local SHOWS = {
@@ -216,7 +228,7 @@ function ns.ShowSatchel(search)
 		table.insert(side, { text = ("%d in all: %s"):format(chosen.total, WhereText(chosen)) })
 		local price = ns.PriceInfo(chosen.id)
 		if price.value > 0 then
-			table.insert(side, { text = ("Worth %s each to you, %s for all"):format(ns.Money(price.value), ns.Money(price.value * chosen.total)) })
+			table.insert(side, { text = ("Worth %s each to you, %s for all"):format(ns.MoneyThen(price.value), ns.MoneyThen(price.value * chosen.total)) })
 		end
 		table.insert(side, { name = "Look it up", sub = "Where it comes from, what it is for", texture = "Interface\\Common\\UI-Searchbox-Icon",
 			onClick = function()

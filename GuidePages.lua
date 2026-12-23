@@ -138,15 +138,21 @@ function ns.LinkQuestToChat(questID)
 	if not insert then
 		return false
 	end
+	local link = ns.QuestLink(questID)
+	return link ~= nil and insert(link) and true or false
+end
+
+-- A quest's chat link, as the game makes it, or made from what the book knows. nil when unnamed.
+function ns.QuestLink(questID)
 	local link = GetQuestLink and GetQuestLink(questID)
 	if not link then
 		local title, level = ns.QuestTitle(questID)
 		if not title then
-			return false
+			return nil
 		end
 		link = ("|cffffff00|Hquest:%d:%d|h[%s]|h|r"):format(questID, level or 0, title)
 	end
-	return insert(link) and true or false
+	return link
 end
 
 -- A quest's level colour, or nil for one open across a range of levels (seasonal quests, the
@@ -583,6 +589,7 @@ function ns.StepEntries(chain, currentID)
 		entry.name = ("%d. %s"):format(index, entry.name)
 		entry.sub = ("%s, %s"):format(zone, ns.StateText(state, reason))
 		entry.selected = questID == currentID
+		entry.partyWithDone = true -- the party's mark for those who have done the step, too
 		Add(entries, entry)
 	end
 	return entries
@@ -676,13 +683,15 @@ function ns.RouteEntries(questID)
 	if #spots > 0 then
 		Add(entries, { heading = "Where to go" })
 	end
+	local wait = ns.EventWait(questID) -- givers at an event are there only while it is on
 	for _, spot in ipairs(spots) do
 		local place = spot.places[1]
+		local isGiver = spot.title == "Pick up" or spot.title == "Hand in"
 		Add(entries, {
 			spot = spot.key,
 			icon = spot.icon,
 			name = ("%s: %s"):format(spot.title, spot.name),
-			sub = (place.giver ~= spot.name and place.giver .. ", " or "") .. ns.WhereText(place),
+			sub = (place.giver ~= spot.name and place.giver .. ", " or "") .. ns.WhereText(place) .. (wait and isGiver and "; " .. wait or ""),
 		})
 	end
 	return entries, spots

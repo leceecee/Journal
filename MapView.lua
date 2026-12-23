@@ -183,6 +183,10 @@ local function ShowPinTooltip(pin)
 		if entry.note and entry.note ~= "" then
 			GameTooltip:AddLine("   " .. entry.note, 0.8, 0.8, 0.8)
 		end
+		local party = ns.PartyLine(entry.id) -- the others in your party on it
+		if party then
+			GameTooltip:AddLine("   " .. party, 0.8, 0.8, 0.8)
+		end
 	end
 	if #quests > MAX_TOOLTIP_QUESTS then
 		GameTooltip:AddLine(("%d more quests here"):format(#quests - MAX_TOOLTIP_QUESTS))
@@ -215,6 +219,10 @@ local function GetPin(view, index)
 		pin.star:SetAtlas("Waypoint-MapPin-ChatIcon") -- a pin, not the star: the star means pursued
 		pin.star:SetSize(view.pinSize * 0.65, view.pinSize * 0.65)
 		pin.star:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
+		pin.party = pin:CreateTexture(nil, "OVERLAY") -- someone else in your party is on a quest here
+		pin.party:SetAtlas("questlog-questtypeicon-group")
+		pin.party:SetSize(view.pinSize * 0.55, view.pinSize * 0.55)
+		pin.party:SetPoint("CENTER", pin, "TOPLEFT", 1, -1)
 		pin.count = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline") -- quests of icons put together
 		pin.count:SetPoint("BOTTOMRIGHT", 5, -3)
 		pin:SetScript("OnEnter", function(self)
@@ -377,6 +385,11 @@ local function FillPins(view, entries, focusID)
 		pin.glow:SetVertexColor(pin.isFocus and 1 or 0.5, 1, pin.isFocus and 1 or 0.4)
 		pin.glow:SetAlpha(pin.isFocus and 1 or 0.55)
 		pin.star:SetShown(pin.isMark)
+		local hasParty = false
+		for _, entry in ipairs(cluster.entries) do
+			hasParty = hasParty or (entry.state ~= "spot" and type(entry.id) == "number" and ns.PartyOn(entry.id) ~= nil) -- a spot's id is its number on the page
+		end
+		pin.party:SetShown(hasParty)
 		pin.count:SetText((cluster.givers > 1 or cluster.isZone) and quests > 1 and quests or "")
 		if pin.isFocus and focusID ~= view.focusID then
 			view.centerX, view.centerY = pin.x, pin.y

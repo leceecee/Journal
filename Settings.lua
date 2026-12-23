@@ -63,10 +63,13 @@ local DEFAULTS = {
 	minimapButton = true, -- a button on the edge of the minimap
 	worldMapPursuits = true, -- your pursuits and marks on the game's world map
 	journalOpensQuests = true, -- a quest the game would open (the tracker, the map) opens in the book
+	journalOpensItems = true, -- an item linked in chat opens in the book, when it has its page
 	keyOpensJournal = true, -- the quest log key (L) opens the book
 	questTags = true, -- elite, group, dungeon on quest rows
 	compareGear = true, -- reward gear against what you wear
 	recordDeaths = true,
+	shareParty = true, -- Journals in your party show each other's quests
+	partyCanDo = false, -- a view of the quests your party can pick up: to try out
 	paceBreak = 15, -- minutes away that start a new sitting
 	scrollRows = 1, -- rows the mouse wheel moves a notch
 }
@@ -166,6 +169,16 @@ local ON_CHANGE = {
 			ns.UpdateQuestLogKey()
 		end
 	end,
+	partyCanDo = function()
+		if ns.RefreshBook then
+			ns.RefreshBook()
+		end
+	end,
+	shareParty = function(value)
+		if ns.PartySettingChanged then
+			ns.PartySettingChanged(value)
+		end
+	end,
 	minimapButton = function()
 		if ns.UpdateMinimapButton then
 			ns.UpdateMinimapButton()
@@ -248,6 +261,7 @@ local function CreatePage()
 	Header("With the game")
 	AddCheckbox("keyOpensJournal", "The quest log key opens Journal", "The key you open the game's quest log with (L) opens the book instead. Your key bindings stay as they are: the game's own quest log is a row on the Journal page.")
 	AddCheckbox("journalOpensQuests", "Journal opens quests", "Clicking a quest on the objective tracker, or anywhere the game would open its own quest page, opens it in the book instead. In a fight the game's page opens as usual.")
+	AddCheckbox("journalOpensItems", "Journal opens items", "Clicking an item linked in chat opens its page in the book. An item Journal does not know opens the game's small window, as before. Shift- and ctrl-click stay the game's, and so does any click in a fight.")
 	AddCheckbox("worldMapPursuits", "Pursuits on the world map", "The game's world map shows where your pursued quests are picked up, with the quests of pursued chains, dungeons and zones, a pursued dungeon's entrance and your marks.")
 	AddCheckbox("minimapButton", "Minimap button", "A button on the edge of the minimap: click to open or close the book, right-click for these settings. Drag it to move it.")
 
@@ -256,6 +270,13 @@ local function CreatePage()
 	AddCheckbox("compareGear", "Compare reward gear", "Quest rewards you can wear are compared with what you wear: an arrow when better in every stat, red when you cannot use them.")
 	AddSlider("paceBreak", "New sitting after a break of", 5, 60, 5, "Experience an hour is reckoned over one sitting. Being away this long starts a new one.", function(value)
 		return ("%d min"):format(value)
+	end)
+
+	Header("Party")
+	local share = AddCheckbox("shareParty", "Share with my party", "When others in your party use Journal too, your Journals show each other's quests: a small mark on a quest someone else is on, and how far along they are when you point at it. Nothing shows in chat. In a raid only your own group of five is shown, though the raid's Journals hear your quest log.")
+	local canDo = AddCheckbox("partyCanDo", "What my party can do", "The quest lists get one more view: the quests someone else in your party can pick up now, as their Journal sees it.")
+	canDo:SetParentInitializer(share, function()
+		return ns.Setting("shareParty")
 	end)
 
 	Header("Records")

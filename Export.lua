@@ -321,7 +321,9 @@ function ns.ItemNote(item, group, isForPlayer)
 	end
 	if isForPlayer then
 		local title = item.questTitle or ns.QuestTitle(item.quest)
-		return title and ("%s %s"):format(group.link, title) or ("%s a quest"):format(group.link)
+		local note = title and ("%s %s"):format(group.link, title) or ("%s a quest"):format(group.link)
+		local wait = group.status ~= "leftover" and ns.EventWait(item.quest) -- kept for when its holiday is back
+		return wait and ("%s; %s"):format(note, wait) or note
 	end
 	if not item.questTitle then
 		return ("%s quest %d"):format(group.link, item.quest)

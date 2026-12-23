@@ -188,7 +188,7 @@ local function AddEarned(entries, service)
 	for back = CHART_DAYS - 1, 0, -1 do
 		local when = time() - back * DAY
 		local day = days[date("%Y-%m-%d", when)]
-		table.insert(bars, { value = day and day.gold or 0, label = date("%d %B", when) })
+		table.insert(bars, { value = day and day.gold or 0, label = ns.Date("%d %B", when) })
 	end
 	Add(entries, { chart = bars })
 	for _, span in ipairs({ { "Today", 1 }, { "Last 7 days", 7 }, { "Last 30 days", 30 } }) do

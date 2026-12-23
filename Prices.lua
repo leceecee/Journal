@@ -22,6 +22,12 @@ function ns.Money(copper)
 	return sign .. GetMoneyString(copper, true)
 end
 
+-- Money with a word after it. The game draws its coins 2 px to the right (GOLD_AMOUNT_TEXTURE),
+-- over the space that follows: one more space keeps the word clear of the coin.
+function ns.MoneyThen(copper)
+	return ns.Money(copper) .. " "
+end
+
 local function OwnScan(itemID)
 	local api = Auctionator and Auctionator.API and Auctionator.API.v1
 	if api and api.GetAuctionPriceByItemID then
@@ -54,7 +60,9 @@ function ns.PriceInfo(itemID)
 	info.auction, info.age = OwnScan(itemID)
 	local market = Market(itemID)
 	if market then
-		info.market, info.average, info.soldPerDay = market.mv, market.avg30, market.soldPerDay
+		-- Goldwright's own rate, so both tooltips give one number: proven sales when it has them.
+		info.market, info.average = market.mv, market.avg30
+		info.soldPerDay = Goldwright.SellRate and Goldwright.SellRate(market) or market.soldPerDay
 	end
 	local price = info.auction
 	if price and info.market and ((info.age or 0) > FRESH_DAYS or price > info.market * ABSURD) then
@@ -158,7 +166,7 @@ function ns.PriceHistory(itemID)
 	for day = 1, 30 do
 		local price = prices[day]
 		count = count + (price and 1 or 0)
-		days[day] = { value = price or false, label = date("%d %B", from + (day - 1) * 86400) }
+		days[day] = { value = price or false, label = ns.Date("%d %B", from + (day - 1) * 86400) }
 	end
 	return count > 1 and days or nil
 end

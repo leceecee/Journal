@@ -185,14 +185,14 @@ function ns.Grimoires()
 	return found
 end
 
--- What a price comes to with the city discount, as text: "4g 20s, 3g 78s where you are Honored".
+-- What a price comes to with the discount, as text: "4g 20s, or 3g 78s from trainers of Undercity".
 local function CostText(cost, discounts)
 	if cost <= 0 then
 		return "Free"
 	elseif #discounts == 0 then
 		return ns.Money(cost)
 	end
-	return ("%s, %s while Honored with %s"):format(ns.Money(cost), ns.Money(math.floor(cost * DISCOUNT)), table.concat(discounts, " or "))
+	return ("%s, or %s from trainers of %s"):format(ns.Money(cost), ns.MoneyThen(math.floor(cost * DISCOUNT)), table.concat(discounts, " or "))
 end
 ns.TrainingCostText = CostText
 
@@ -388,7 +388,7 @@ function ns.ShowTraining()
 	ns.SortBy(training.waiting, spellChoices, SPELL_ORDERS)
 	local inOrder = spellChoices.sort == "level" and not spellChoices.isReversed
 	local entries = { { title = "Training" } }
-	local discountText = #training.discounts > 0 and (" Trainers give you 10%% off while you are Honored with %s."):format(table.concat(training.discounts, " and ")) or ""
+	local discountText = #training.discounts > 0 and (" Trainers of a faction you are Honored with give you 10%% off: %s."):format(table.concat(training.discounts, " and ")) or ""
 	Add(entries, { text = ("What your %s trainer teaches, and when.%s"):format(className:lower(), discountText), faded = true })
 	if not hidden.ready then
 		Add(entries, { heading = ("Ready to learn (%d)"):format(#training.ready) })
@@ -517,7 +517,7 @@ function ns.ShowTraining()
 		for _, spell in ipairs(spells) do
 			cost = cost + spell.cost
 		end
-		Add(entries, { heading = ("At level %d, %s in all"):format(levels[index], ns.Money(cost)) })
+		Add(entries, { heading = ("At level %d, %s in all"):format(levels[index], ns.MoneyThen(cost)) })
 		for _, spell in ipairs(ns.SortBy(spells, spellChoices, SPELL_ORDERS)) do
 			local row = SpellEntry(spell, training.discounts)
 			row.right, row.dim, row.unknown = nil, true, true
@@ -582,7 +582,7 @@ function ns.TrainerTile()
 			table.insert(tile.tip, spell.name .. (spell.rank and (" (" .. spell.rank .. ")") or "") .. ", " .. ns.Money(spell.cost))
 		end
 		if #training.discounts > 0 then
-			table.insert(tile.tip, ("10%% off at trainers: Honored with %s."):format(table.concat(training.discounts, " and ")))
+			table.insert(tile.tip, ("10%% off at trainers of a faction you are Honored with: %s."):format(table.concat(training.discounts, " and ")))
 		end
 	else
 		tile.value = "Up to date"

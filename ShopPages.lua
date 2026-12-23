@@ -394,7 +394,7 @@ function PAGES.earnings(entries, chosenDay)
 	if chosenDay then
 		local day = days[chosenDay] or {}
 		local when = time({ year = tonumber(chosenDay:sub(1, 4)), month = tonumber(chosenDay:sub(6, 7)), day = tonumber(chosenDay:sub(9, 10)), hour = 12 })
-		Add(entries, { title = date("%A %d %B %Y", when) })
+		Add(entries, { title = ns.Date("%A %d %B %Y", when) })
 		Add(entries, { text = ("%s: %s"):format(Coins(day.gold), DaySub(day)), faded = true })
 		local sales = day.sales or {}
 		if #sales == 0 then
@@ -480,7 +480,7 @@ function PAGES.earnings(entries, chosenDay)
 			local when = time({ year = tonumber(key:sub(1, 4)), month = tonumber(key:sub(6, 7)), day = tonumber(key:sub(9, 10)), hour = 12 })
 			Add(entries, {
 				icon = "Coin-Gold",
-				name = date("%A %d %B", when),
+				name = ns.Date("%A %d %B", when),
 				sub = DaySub(day),
 				right = Coins(day.gold),
 				onClick = function()
@@ -530,7 +530,7 @@ function PAGES.requests(entries)
 			icon = entry.where == "whisper" and "communities-icon-chat" or entry.where == "group" and "groupfinder-icon-friend" or "communities-icon-notification",
 			name = entry.from .. (entry.count and (" (x%d)"):format(entry.count) or ""),
 			sub = entry.text ~= "" and ("\"%s\" %s"):format(entry.text, entry.result) or entry.result,
-			right = entry.stamp and date("%Y-%m-%d", entry.stamp) ~= date("%Y-%m-%d") and date("%d %b", entry.stamp) or entry.at,
+			right = entry.stamp and date("%Y-%m-%d", entry.stamp) ~= date("%Y-%m-%d") and ns.Date("%d %b", entry.stamp) or entry.at,
 			onEnter = Tooltip(entry.from, shop.Log.Line(entry)),
 		})
 	end
@@ -559,7 +559,7 @@ function PAGES.blocked(entries)
 		Add(entries, {
 			icon = "common-icon-redx",
 			name = item.name,
-			sub = why .. (info and info.at and (", %s"):format(date("%d %B", info.at)) or ""),
+			sub = why .. (info and info.at and (", %s"):format(ns.Date("%d %B", info.at)) or ""),
 			onClick = function()
 				AskSure(("Take %s off the block list?"):format(item.name), function()
 					shop.Group:Unblock(item.name)

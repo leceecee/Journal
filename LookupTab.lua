@@ -690,14 +690,14 @@ function ns.OpenLore(newKind, id)
 	if not entry then
 		return
 	end
-	if not (panel and panel:IsShown()) then
+	if not (panel and panel:IsShown()) then -- Lookup is the view even in a closed book: nothing to go back to
 		origin = ns.CurrentView()
 	elseif open and open ~= entry and (isReading or ns.ui.IsWide()) then
 		table.insert(trail, open)
 	end
 	open, isReading = entry, true
 	Remember(entry)
-	if panel:IsShown() then
+	if panel and panel:IsVisible() then
 		PlaySound(SOUNDKIT.IG_ABILITY_PAGE_TURN)
 		Show()
 	else

@@ -72,6 +72,15 @@ local function MarkRow(entry)
 	}
 end
 
+-- An item's row: pointed at, the game's tooltip for it.
+local function ItemTip(itemID)
+	return function(row)
+		ns.ItemTooltipOwner(row)
+		GameTooltip:SetItemByID(itemID)
+		GameTooltip:Show()
+	end
+end
+
 local function RowEntry(entry)
 	if entry.heading or entry.onClick then
 		return entry
@@ -85,6 +94,7 @@ local function RowEntry(entry)
 			onClick = function()
 				Choose(interest, entry)
 			end,
+			onEnter = entry.itemID and ItemTip(entry.itemID), -- a reward
 		}
 	end
 	local row = ns.QuestEntry(entry.id, entry.state, "")
@@ -322,6 +332,25 @@ local function Choices()
 	return ns.ListChoices("map", "status")
 end
 
+-- What Items lists, from its own menu: where the items come from, and how good they are.
+-- The qualities are the game's own names and colours.
+local ITEM_SOURCES = {
+	{ key = "rewards", title = "Quest rewards" },
+	{ key = "drops", title = "Drops here" },
+	{ key = "world", title = "World drops" },
+}
+local ITEM_QUALITIES = {}
+for quality = 0, 5 do
+	table.insert(ITEM_QUALITIES, { key = quality, title = ITEM_QUALITY_COLORS[quality].hex .. _G["ITEM_QUALITY" .. quality .. "_DESC"] .. "|r" })
+end
+local function ItemChoices()
+	return ns.ListChoices("map items")
+end
+local function IsItemShown(itemID)
+	local item = ns.LoreItem(itemID)
+	return not ItemChoices().hidden[item and item.quality or 1]
+end
+
 -- Quests of an option as the menu wants them, and how many the menu keeps out of sight.
 local hiddenCount = 0
 local function FindChosen(source)
@@ -369,9 +398,8 @@ local function AreaOptions()
 	return here
 end
 
--- A kind of reward as a heading that folds, its items under it; an item opens its quests.
--- Folded until opened, like the other lists of quests you are not on.
-local function AddRewardKind(candidate)
+-- The quest rewards of one kind given in the area shown: each with the quests here that give it.
+local function RewardItems(candidate)
 	local here = {}
 	for _, questID in ipairs(candidate.quests) do
 		here[questID] = true -- the quests in the area shown
@@ -388,11 +416,160 @@ local function AddRewardKind(candidate)
 			table.insert(items, setmetatable({ quests = quests }, { __index = item }))
 		end
 	end
-	local fold = "world items " .. candidate.name
-	table.insert(rowsShown, { heading = ("%s (%d)"):format(candidate.name, #items), fold = fold, isFoldedByDefault = true })
-	if not ns.IsFolded(fold, true) then
-		for _, item in ipairs(items) do
-			table.insert(rowsShown, item)
+	return items
+end
+
+-- An item's kind, as the rewards are grouped: the slot it is worn in, else its type.
+local function ItemKind(itemID)
+	local _, itemType, _, equipSlot, icon = C_Item.GetItemInfoInstant(itemID)
+	return ns.IsWearable(itemID) and _G[equipSlot] or itemType or "Other", icon
+end
+
+local function ItemRow(itemID, source, sub, chance)
+	local name, icon = ItemKind(itemID)
+	return name, { itemID = itemID, name = ns.LoreItemName(itemID) or "", texture = icon, chance = chance, source = source, sub = sub,
+		onClick = function()
+			ns.OpenLore("item", itemID)
+		end, onEnter = ItemTip(itemID) }
+end
+
+-- Everything else the map shown gives, by kind: what its creatures drop ("drops"), each with the
+-- creature most likely to drop it, and the world drops ("world"): random items any creature of the
+-- levels of its hostile creatures can drop. A continent or the world gathers its zones; creatures of
+-- a dungeon are not the map's. Built once a map, and only the counts: rows are made when a kind opens.
+local creatureMaps -- [creatureID] = { uiMapID, ... }, the maps it is on
+local inArea = {} -- [area] = { [uiMapID] = true or false }
+local function IsCreatureIn(creatureID, area, isEverywhere)
+	if isEverywhere then
+		return true
+	end
+	if not creatureMaps then
+		creatureMaps = {}
+		for id, text in pairs(ns.CREATURES) do
+			local maps = {}
+			for map in text:gmatch("[;/](%d+),%d") do
+				table.insert(maps, tonumber(map))
+			end
+			creatureMaps[id] = maps
+		end
+	end
+	local cache = inArea[area] or {}
+	inArea[area] = cache
+	for _, map in ipairs(creatureMaps[creatureID] or {}) do
+		if cache[map] == nil then
+			cache[map] = map == area or ns.MapInArea(map, area) or false
+		end
+		if cache[map] then
+			return true
+		end
+	end
+	return false
+end
+
+local zoneDrops = {}
+local function ZoneDrops(map, isEverywhere)
+	local cacheKey = isEverywhere and "everywhere" or map
+	if zoneDrops[cacheKey] then
+		return zoneDrops[cacheKey]
+	end
+	local best, low, high = {}, nil, nil
+	for creatureID, text in pairs(ns.CREATURES) do
+		local name, first, last, side, dungeon = text:match("^([^;]*);([^;]*);([^;]*);[^;]*;([^;]*);([^;]*)")
+		if name and dungeon == "" and IsCreatureIn(creatureID, map, isEverywhere) then
+			first, last = tonumber(first), tonumber(last)
+			if side == "" and first and first > 0 then
+				low, high = math.min(low or first, first), math.max(high or first, last or first)
+			end
+			for drop in (ns.CREATURE_DROPS[creatureID] or ""):gmatch("[^,]+") do
+				local itemID, chance, sample = drop:match("^(%d+):?([%d.]*)%*?(%d*)")
+				itemID, chance, sample = tonumber(itemID), tonumber(chance), tonumber(sample)
+				local known = itemID and best[itemID]
+				if itemID and (not known or (chance or -1) > (known.chance or -1)) then
+					best[itemID] = { itemID = itemID, source = "drops", chance = chance, sample = sample, from = name }
+				end
+			end
+		end
+	end
+	for itemID, text in pairs(ns.ITEMS) do
+		if not best[itemID] and low and text:find("%d%-%d") then -- only world drops have a range of levels
+			local world = (ns.LoreItem(itemID) or {}).world
+			if world and world[1] <= high and world[2] >= low then
+				best[itemID] = { itemID = itemID, source = "world", world = world }
+			end
+		end
+	end
+	local kinds = {} -- [kind] = { the items, unmade }
+	for itemID, found in pairs(best) do
+		local item = ns.LoreItem(itemID)
+		if item then
+			found.quality = item.quality or 1
+			local kind = ItemKind(itemID)
+			kinds[kind] = kinds[kind] or {}
+			table.insert(kinds[kind], found)
+		end
+	end
+	zoneDrops[cacheKey] = kinds
+	return kinds
+end
+
+-- A found item as a row: where it comes from and how likely.
+local function DropRow(found)
+	local sub = found.source == "world" and ("World drop, creatures of level %d to %d"):format(found.world[1], found.world[2])
+		or ("%s, %s"):format(found.from, ns.ChanceText(found.chance, found.sample))
+	local _, row = ItemRow(found.itemID, found.source, sub, found.chance)
+	return row
+end
+
+-- Each kind of item as a heading that folds, folded until opened: the quest rewards of the area
+-- first (an item opens its quests), then what the map drops, the likeliest first.
+local function AddItemKinds(candidates)
+	local hidden = ItemChoices().hidden
+	local kinds, names = {}, {}
+	local function Kind(name)
+		if not kinds[name] then
+			kinds[name] = { rewards = {}, drops = {} }
+			table.insert(names, name)
+		end
+		return kinds[name]
+	end
+	for _, candidate in ipairs(hidden.rewards and {} or candidates) do
+		for _, item in ipairs(RewardItems(candidate)) do
+			if IsItemShown(item.itemID) then
+				table.insert(Kind(candidate.name).rewards, item)
+			end
+		end
+	end
+	if area then
+		for name, items in pairs(ZoneDrops(area, IsEverywhere())) do
+			for _, found in ipairs(items) do
+				if not hidden[found.source] and not hidden[found.quality] then
+					table.insert(Kind(name).drops, found)
+				end
+			end
+		end
+	end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		local kind = kinds[name]
+		local fold = "world items " .. name
+		table.insert(rowsShown, { heading = ("%s (%d)"):format(name, #kind.rewards + #kind.drops), fold = fold, isFoldedByDefault = true })
+		if not ns.IsFolded(fold, true) then
+			for _, item in ipairs(kind.rewards) do
+				table.insert(rowsShown, item)
+			end
+			local rows = {}
+			for _, found in ipairs(kind.drops) do
+				table.insert(rows, DropRow(found))
+			end
+			table.sort(rows, function(a, b)
+				if (a.chance or -1) ~= (b.chance or -1) then
+					return (a.chance or -1) > (b.chance or -1)
+				end
+				return a.name < b.name or a.name == b.name and a.itemID < b.itemID
+			end)
+			for _, row in ipairs(rows) do
+				table.insert(rowsShown, row)
+			end
 		end
 	end
 end
@@ -439,9 +616,13 @@ local function SearchOptions()
 	if search == "" and interest.key == "items" then
 		AddStarredItems()
 	end
-	for _, candidate in ipairs(AreaOptions()) do
+	local candidates = AreaOptions()
+	if search == "" and interest.key == "items" then
+		AddItemKinds(candidates)
+	end
+	for _, candidate in ipairs(candidates) do
 		if search == "" and interest.key == "items" then
-			AddRewardKind(candidate)
+			-- listed above, by kind
 		elseif search == "" or ns.Matches(search, candidate.name) then
 			table.insert(rowsShown, candidate)
 		end
@@ -525,7 +706,7 @@ function Refresh()
 	if option and option.itemID then
 		panel.pin:SetPinned(ns.IsPlanned({ kind = "item", key = option.itemID }))
 	end
-	panel.list.menuButton:SetShown(interest.key ~= "marks" and source ~= nil) -- marks are listed by zone; options have no menu
+	panel.list.menuButton:SetShown(interest.key ~= "marks" and source ~= nil or interest.key == "items" and search == "") -- marks are listed by zone; options have no menu but Items
 	panel.areaMenu:SetShown(true)
 	panel.areaMenu:OverrideText(MapName(area))
 	panel.interests:Fill(ns.INTERESTS, interest.key, function(chosen)
@@ -624,6 +805,26 @@ local function CreateListPage()
 		local function Changed()
 			ScrollToTop()
 			Refresh()
+		end
+		if interest.key == "items" and not option then -- the items themselves, not an item's quests
+			local hidden = ItemChoices().hidden
+			for index, options in ipairs({ ITEM_SOURCES, ITEM_QUALITIES }) do
+				root:CreateTitle(index == 1 and "Show" or "Quality")
+				for _, choice in ipairs(options) do
+					root:CreateCheckbox(choice.title, function()
+						return not hidden[choice.key]
+					end, function()
+						hidden[choice.key] = not hidden[choice.key] or nil
+						Changed()
+					end)
+				end
+				root:CreateDivider()
+			end
+			root:CreateButton("Show all", function()
+				wipe(hidden)
+				Changed()
+			end)
+			return
 		end
 		local sorts = {}
 		for _, sortOption in ipairs(QUEST_SORTS) do

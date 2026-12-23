@@ -249,10 +249,9 @@ end
 
 -- Columns
 
--- The map and pin buttons: for a zone, dungeon or chain; not for a list of your log.
+-- The map and pin buttons: for the page shown, but not for a list of your log.
 local function HasIcons()
-	local item = kind == "log" and browsed or opened[kind]
-	return item ~= nil and item.kind ~= "log"
+	return open ~= nil and open.kind ~= "log"
 end
 
 local function IsShown(column)
@@ -422,14 +421,14 @@ local function ShowLedger(items)
 			entry.selected = entry.questID == questID
 		end
 	end
-	panel.filters:Fill(ns.QUEST_FILTERS, ledger.filter, function(chosen)
+	panel.filters:Fill(ns.QuestFilters(), ns.ShownQuestFilter(ledger.filter), function(chosen)
 		ledger.filter, isLinked = chosen.key, false
 		Show()
 	end)
 	panel.ledgerSort:Fill(ns.QUEST_SORTS_BY, ledger.sort, function(chosen)
 		PickSort(ledger, chosen.key)
 	end, ledger.isReversed)
-	panel.ledger:Fill(entries, table.concat({ open.kind, open.key, ledger.filter, ledger.sort, tostring(ledger.isReversed), ledger.search }, "/"))
+	panel.ledger:Fill(entries, table.concat({ open.kind, open.key, ns.ShownQuestFilter(ledger.filter), ledger.sort, tostring(ledger.isReversed), ledger.search }, "/"))
 	panel.plan:SetShown(open.kind ~= "log")
 	panel.plan:SetPinned(open.kind ~= "log" and ns.IsPlanned(open))
 	panel.map:SetShown(open.kind ~= "log")
@@ -531,9 +530,6 @@ local function ZoneMenu(root)
 end
 
 function Show()
-	if panel.hasIcons ~= HasIcons() then
-		Layout() -- a zone's page brings the map and pin buttons: room is made for them
-	end
 	local items, seen = TabItems()
 	open = opened[kind]
 	if kind == "log" and browsed then
@@ -554,6 +550,9 @@ function Show()
 	SetColumnShown(IsShown("finder") and kind == "chains", { panel.hideFinished, panel.hideFinished.label })
 	if IsShown("finder") or not open then
 		ShowFinder()
+	end
+	if panel.hasIcons ~= HasIcons() then -- after the finder, which may choose the first item of a tab
+		Layout() -- a zone's page brings the map and pin buttons: room is made for them
 	end
 	local hasItem = open ~= nil
 	SetColumnShown(hasItem and IsShown("ledger"), { panel.plan, panel.map, panel.filters, panel.ledgerSort, panel.ledger.scroll })
@@ -788,7 +787,7 @@ function Layout()
 	panel.controls:SetHeight(24)
 	local back = not isWide and isReading and kind ~= "log" and BACK_WIDTH + 6 or 0
 	local menus = kind == "log" and 3 or 2 -- My log has the zone menu first
-	panel.hasIcons = HasIcons() -- the map and pin buttons, not shown for a list of your log
+	panel.hasIcons = HasIcons()
 	local icons = panel.hasIcons and ICON_SIZE * 2 or 0
 	local menu = math.floor((width - back - icons - 6 * menus) / menus)
 	panel.zoneMenu:SetSize(menu, 24)

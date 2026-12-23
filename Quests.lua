@@ -127,7 +127,7 @@ function ns.WatchedRaise(questID)
 	end
 end
 
--- Why a quest may be interesting. Keys are the filters of the quest list.
+-- Why a quest may be interesting. Keys are the filters of the quest list; the party's view adds its own.
 function ns.QuestTags(questID)
 	local tags = {}
 	local quest, info = ns.QUEST_MAP[questID], ns.QUEST_INFO[questID]

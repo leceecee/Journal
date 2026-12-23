@@ -25,15 +25,21 @@ local function Height(notes, default, most)
 	return math.max(MIN_HEIGHT, math.min(saved.height or default, math.max(MIN_HEIGHT, most)))
 end
 
-local function Resize(notes, width, height)
-	notes:SetSize(width, height)
-	notes.box:SetWidth(width - 30)
+-- The divider under the heading, and the writing under that: placed by the heading's text,
+-- so again whenever the text changes.
+local function PlaceHeader(notes)
 	local header, textHeight = Header(notes)
 	notes.divider:SetPoint("TOPLEFT", 0, -(textHeight + 4))
 	notes.divider:SetPoint("TOPRIGHT", 0, -(textHeight + 4))
 	notes.scroll:SetPoint("TOPLEFT", 0, -header)
 	notes.hint:SetPoint("TOPLEFT", 2, -header - 2)
 	notes.handle:SetHeight(header - 4)
+end
+
+local function Resize(notes, width, height)
+	notes:SetSize(width, height)
+	notes.box:SetWidth(width - 30)
+	PlaceHeader(notes)
 	local isOpen = not Saved(notes).isFolded
 	notes.scroll:SetShown(isOpen)
 	notes.hint:SetShown(isOpen and notes.box:GetText() == "")
@@ -44,6 +50,7 @@ end
 -- Shows a text without calling onWrite.
 local function Load(notes, title, text)
 	notes.heading:SetText(title)
+	PlaceHeader(notes)
 	if notes.box:GetText() ~= text then
 		notes.box:SetText(text)
 	end

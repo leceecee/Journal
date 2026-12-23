@@ -125,7 +125,7 @@ function ns.ShowDeaths()
 	end)
 	-- The oldest are let go after a while; the count keeps them all.
 	local total = math.max(#deaths, JournalCharDB.deathCount or 0)
-	local countTip = { ("The first one kept here: %s."):format(date("%d %B %Y", deaths[1].time)) }
+	local countTip = { ("The first one kept here: %s."):format(ns.Date("%d %B %Y", deaths[1].time)) }
 	if total > #deaths then
 		table.insert(countTip, ("The oldest %d are no longer kept here."):format(total - #deaths))
 	end
@@ -175,7 +175,7 @@ function ns.ShowDeaths()
 			icon = "poi-graveyard-neutral",
 			name = Killer(death),
 			sub = DeathText(death),
-			right = date("%d %b, %H:%M", death.time),
+			right = ns.Date("%d %b", death.time) .. date(", %H:%M", death.time),
 			onClick = death.map and death.x and function()
 				ShowSpot(death)
 			end or nil,

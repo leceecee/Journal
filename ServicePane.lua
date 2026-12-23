@@ -118,7 +118,7 @@ local function ReportLines(key)
 		local portal = report.city and shop.PortalByKey(report.city)
 		local reason = report.reason ~= shop.Reports.UNPAID and "did not pay"
 			or portal and ("took a portal to %s without paying"):format(portal.name) or "took a portal without paying"
-		lines[index] = ("%s, %s: %s"):format(report.mage, date("%d %b", report.at), reason)
+		lines[index] = ("%s, %s: %s"):format(report.mage, ns.Date("%d %b", report.at), reason)
 	end
 	return table.concat(lines, "\n")
 end

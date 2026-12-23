@@ -340,6 +340,28 @@ function CREATE.name(rows)
 	link.badge = link:CreateTexture(nil, "OVERLAY")
 	link.badge:SetSize(11, 11)
 	link.badge:SetPoint("BOTTOMRIGHT", link.icon, "BOTTOMRIGHT", 4, -3)
+	-- A quest only during a holiday (the Darkmoon Faire, Winter Veil): the game's round calendar button, as on
+	-- its minimap (the left half of the texture is the button at rest), in the icon's other corner.
+	link.season = link:CreateTexture(nil, "OVERLAY")
+	link.season:SetTexture("Interface\\Calendar\\UI-Calendar-Button")
+	link.season:SetTexCoord(0, 0.390625, 0, 0.78125)
+	link.season:SetSize(12, 12)
+	link.season:SetPoint("BOTTOMLEFT", link.icon, "BOTTOMLEFT", -4, -3)
+	link.seasonTip = CreateFrame("Frame", nil, link) -- hovered: "Seasonal", the holiday, and when it is back
+	link.seasonTip:SetAllPoints(link.season)
+	link.seasonTip:SetScript("OnEnter", function(self)
+		local questID = link.entry and link.entry.questID
+		local event = questID and (ns.QUEST_MAP[questID] or {}).event
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Seasonal")
+		if type(event) == "string" then
+			GameTooltip:AddLine(ns.EventWait(questID) or (event .. ": on now"), 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	link.seasonTip:SetScript("OnLeave", GameTooltip_Hide)
+	-- The others in your party on this quest: one group mark each, fanned like a small hand of cards.
+	link.party = {}
 	link.right = ns.ui.AddText(link, ns.Font("GameFontNormalSmall"), ns.ui.FADED_INK)
 	link.right:SetPoint("TOPRIGHT", -4, -5)
 	link.name = ns.ui.AddText(link, ns.Font("GameFontNormal"))
@@ -374,8 +396,10 @@ function CREATE.name(rows)
 	link:SetScript("OnEnter", function(self)
 		if self.entry.unknown then -- its colour while you look at it
 			self.icon:SetDesaturated(false)
+			self.glow:SetDesaturated(false)
 		end
 		local isCut = self.name:IsTruncated() or self.sub:IsTruncated()
+		local hasParty = self.entry.questID and ns.PartyOn(self.entry.questID, self.entry.partyWithDone)
 		if self.entry.onEnter then
 			self.entry.onEnter(self)
 			if isCut and GameTooltip:IsOwned(self) then -- the row's own tooltip, then the text the row cuts
@@ -394,9 +418,18 @@ function CREATE.name(rows)
 			end
 			GameTooltip:Show()
 		end
+		if hasParty then -- who else in the party is on it, under whatever the row shows
+			if not GameTooltip:IsOwned(self) then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(self.entry.name, 1, 1, 1, 1, true)
+			end
+			ns.AddPartyLines(GameTooltip, self.entry.questID, self.entry.partyWithDone)
+			GameTooltip:Show()
+		end
 	end)
 	link:SetScript("OnLeave", function(self)
 		self.icon:SetDesaturated(self.entry.gray or self.entry.unknown or false)
+		self.glow:SetDesaturated(not self.entry.glow and (self.entry.gray or self.entry.unknown) or false) -- a lone swirl, as filled
 		GameTooltip_Hide()
 	end)
 	link.pin = CreateFrame("Button", nil, link)
@@ -418,6 +451,8 @@ function CREATE.name(rows)
 	return link
 end
 
+local SWIRLS = { Dungeon = true, Raid = true }
+
 function FILL.name(link, entry, width)
 	link.entry = entry
 	link:SetWidth(width)
@@ -436,16 +471,41 @@ function FILL.name(link, entry, width)
 	if entry.onMap then
 		link.pin.icon:SetAtlas(entry.isOnMap and "Waypoint-MapPin-Tracked" or "Waypoint-MapPin-Untracked")
 	end
-	link.icon:SetShown(entry.icon ~= nil or entry.texture ~= nil)
+	-- The game's dungeon and raid swirls are small in their art: alone, with no picture of the place,
+	-- one is drawn as large as the swirl behind a picture, so every dungeon row looks the same size.
+	local swirl = not entry.glow and not entry.texture and SWIRLS[entry.icon] and entry.icon or nil
+	link.icon:SetShown((entry.icon ~= nil or entry.texture ~= nil) and not swirl)
 	-- gray: a quest state; unknown: a recipe or spell you do not have yet, gray until hovered.
 	link.icon:SetDesaturated(entry.gray or entry.unknown or false)
 	link.elite:SetShown(entry.isElite or false)
 	link.badge:SetShown(entry.badge ~= nil)
+	link.season:SetShown(entry.questID ~= nil and type((ns.QUEST_MAP[entry.questID] or {}).event) == "string")
+	link.seasonTip:SetShown(link.season:IsShown())
+	local party = entry.questID and ns.PartyOn(entry.questID, entry.partyWithDone) or {}
+	for index = 1, math.max(#party, #link.party) do
+		local mark = link.party[index]
+		if party[index] and index <= 4 then
+			if not mark then
+				mark = link:CreateTexture(nil, "OVERLAY", nil, 7 - index) -- the first on top
+				mark:SetAtlas("questlog-questtypeicon-group")
+				mark:SetSize(11, 11)
+				mark:SetPoint("TOPRIGHT", link.icon, "TOPRIGHT", 4 - (index - 1) * 3, 4) -- clear of the name
+				link.party[index] = mark
+			end
+			mark:Show()
+		elseif mark then
+			mark:Hide()
+		end
+	end
 	if entry.badge then
 		link.badge:SetAtlas(entry.badge)
 	end
-	link.glow:SetShown(entry.glow ~= nil)
+	link.glow:SetShown(entry.glow ~= nil or swirl ~= nil)
+	link.glow:SetDesaturated(swirl ~= nil and (entry.gray or entry.unknown) or false)
 	link.icon:SetSize(entry.glow and 15 or 18, entry.glow and 15 or 18) -- inside the swirl
+	if swirl then
+		link.glow:SetAtlas(swirl)
+	end
 	if entry.glow then
 		link.glow:SetAtlas(entry.glow)
 		link.icon:AddMaskTexture(link.round)
@@ -575,8 +635,23 @@ function CREATE.card(rows)
 	card.art:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
 	card.ring = card:CreateTexture(nil, "OVERLAY")
 	card.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-	card.ring:SetSize(CARD_ART * 1.7, CARD_ART * 1.7)
-	card.ring:SetPoint("TOPLEFT", card.art, "TOPLEFT", -5, 5)
+	-- The ring is drawn off-centre in its 64 px file: its middle at (21, 20), its opening 22 across.
+	-- The portrait is made 25 of the file's pixels wide, a little more than the opening, so its edge
+	-- tucks just under the ring; placed middle on middle at any scale.
+	local ringSize = CARD_ART * 64 / 25
+	card.ring:SetSize(ringSize, ringSize)
+	card.ring:SetPoint("TOPLEFT", card.art, "CENTER", -ringSize * 21 / 64, ringSize * 20 / 64)
+	-- The ring's band is a fifth too thick for the page: the portrait is drawn again over the band's inner
+	-- edge, cut by the game's round mask. Measured in the game: the mask's circle is 85% of its square,
+	-- and the opening's true middle is (20.45, 19), not (21, 20).
+	card.face = card:CreateTexture(nil, "OVERLAY", nil, 1)
+	card.face:SetSize(CARD_ART, CARD_ART)
+	card.face:SetPoint("CENTER", card.ring, "TOPLEFT", ringSize * 20.45 / 64, -ringSize * 19 / 64)
+	card.faceMask = card:CreateMaskTexture()
+	card.faceMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	card.faceMask:SetSize(CARD_ART * 26.6 / 25, CARD_ART * 26.6 / 25)
+	card.faceMask:SetPoint("CENTER", card.face)
+	card.face:AddMaskTexture(card.faceMask)
 	card.name = ns.ui.AddText(card, ns.Font("GameFontNormalLarge"))
 	card.name:SetPoint("TOPLEFT", CARD_PAD + CARD_ART + 10, -CARD_PAD - 3)
 	card.name:SetPoint("TOPRIGHT", -CARD_PAD - 14, -CARD_PAD - 3)
@@ -658,10 +733,12 @@ function FILL.card(card, entry, width)
 	local hasArt = data.portrait ~= nil
 	card.art:SetShown(hasArt)
 	card.ring:SetShown(hasArt and data.isRound or false)
+	card.face:SetShown(hasArt and data.isRound and SetPortraitTexture ~= nil or false)
 	if hasArt then
 		card.art:SetTexCoord(0, 1, 0, 1)
 		if data.isRound and SetPortraitTexture then
 			SetPortraitTexture(card.art, data.portrait)
+			SetPortraitTexture(card.face, data.portrait)
 		elseif data.isAtlas then
 			card.art:SetAtlas(data.portrait)
 		else

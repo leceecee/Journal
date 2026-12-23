@@ -27,7 +27,7 @@ end
 local function AddChart(entries, days, field)
 	local bars = {}
 	for index, day in ipairs(days) do
-		bars[index] = { value = day[field], label = date("%d %B", day.time) }
+		bars[index] = { value = day[field], label = ns.Date("%d %B", day.time) }
 	end
 	Add(entries, { chart = bars })
 end
@@ -163,7 +163,7 @@ local function AddDays(entries, days)
 			isEmpty = false
 			local change = day.change ~= 0 and ("your purse %s%s"):format(day.change > 0 and "+" or "", ns.Money(day.change)) or nil
 			Add(entries, {
-				name = date("%A %d %B", day.time),
+				name = ns.Date("%A %d %B", day.time),
 				sub = text ~= "" and change and text .. ", " .. change or (change or text),
 				right = earned > 0 and ns.Money(earned) or nil,
 				onClick = function()

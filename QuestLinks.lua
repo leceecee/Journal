@@ -1,6 +1,7 @@
 -- Journal is where quests are read. When the game would open one of its own quest pages (a click
 -- on the objective tracker, a quest popup, the map's quest list), Journal opens the quest instead
 -- and the game's page is closed again. Only that is changed: the tracker and the map are the game's.
+-- An item linked in chat opens its page in the book the same way, when Journal knows the item.
 local _, ns = ...
 
 local lastID, lastAt = nil, 0
@@ -68,17 +69,31 @@ local function Hook()
 			end)
 		end
 	end
-	-- A quest linked in chat: a plain left click opens it in the book instead of the game's small
-	-- window. Modified clicks (shift to put the link in chat) and quests Journal has no page for stay the game's.
+	-- A quest or an item linked in chat: a plain left click opens it in the book instead of the game's
+	-- small window. Modified clicks (shift to put the link in chat, ctrl to try it on) and what Journal
+	-- has no page for stay the game's.
 	if type(SetItemRef) == "function" then
 		hooksecurefunc("SetItemRef", function(link, _, button)
-			local questID = tonumber(type(link) == "string" and link:match("^quest:(%d+)") or nil)
-			if questID and button ~= "RightButton" and not IsModifiedClick() and ns.QUEST_INFO and ns.QUEST_INFO[questID]
-				and ns.Setting("journalOpensQuests") and not InCombatLockdown() then
+			if type(link) ~= "string" or button == "RightButton" or IsModifiedClick() or InCombatLockdown() then
+				return
+			end
+			local questID = tonumber(link:match("^quest:(%d+)") or nil)
+			local itemID = tonumber(link:match("^item:(%d+)") or nil)
+			local opens
+			if questID and ns.QUEST_INFO and ns.QUEST_INFO[questID] and ns.Setting("journalOpensQuests") then
+				opens = function()
+					Redirect(questID)
+				end
+			elseif itemID and ns.Setting("journalOpensItems") and ns.Lore("item", itemID) then
+				opens = function()
+					ns.OpenLore("item", itemID)
+				end
+			end
+			if opens then
 				if ItemRefTooltip and ItemRefTooltip:IsShown() then
 					ItemRefTooltip:Hide()
 				end
-				Redirect(questID)
+				opens()
 			end
 		end)
 	end

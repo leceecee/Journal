@@ -240,6 +240,11 @@ local function UpdateButtons(sheet, questID, isActive)
 	end
 	sheet.pinQuest:SetShown(not isActive)
 	sheet.planChain:SetShown(not isActive)
+	-- Suggest: to the others in your party who run Journal, for a quest the game cannot share.
+	local canSuggest = ns.PartyHasJournal()
+	sheet.suggest:SetShown(not isActive and canSuggest)
+	sheet.suggest:SetEnabled(not ns.PartySuggested(questID))
+	sheet.suggest:SetText(ns.PartySuggested(questID) and "Suggested" or "Suggest")
 	if not isActive then
 		local chain = ns.ChainOf(questID)
 		local isPinned = ns.IsPlanned({ kind = "quest", key = questID })
@@ -258,7 +263,14 @@ local function UpdateButtons(sheet, questID, isActive)
 		canTrack = not isDisabled
 	end
 	sheet.abandon:SetEnabled((not isDisabled and C_QuestLog.CanAbandonQuest(questID)) and true or false)
-	sheet.share:SetEnabled((not isDisabled and C_QuestLog.IsPushableQuest(questID) and IsInGroup()) and true or false)
+	sheet.isSuggesting = not C_QuestLog.IsPushableQuest(questID) and canSuggest
+	if sheet.isSuggesting then
+		sheet.share:SetEnabled(not ns.PartySuggested(questID))
+		sheet.share:SetText(ns.PartySuggested(questID) and "Suggested" or "Suggest")
+	else
+		sheet.share:SetEnabled((not isDisabled and C_QuestLog.IsPushableQuest(questID) and IsInGroup()) and true or false)
+		sheet.share:SetText(SHARE_QUEST_ABBREV)
+	end
 	sheet.track:SetEnabled(canTrack and true or false)
 	sheet.track:SetText(isWatched and UNTRACK_QUEST_ABBREV or TRACK_QUEST_ABBREV)
 end
@@ -313,8 +325,12 @@ function ns.FillQuestSheet(sheet, questID, hasOwnColumn)
 	end
 
 	local y = PlaceText(sheet.title, title, 0, 4)
-	local meta = ns.QuestLevelText(questID, level) .. StatusText(questID, quest)
-	y = PlaceText(sheet.meta, (meta:gsub("^, ", ""):gsub("^%l", string.upper)), y, 10)
+	local meta = (ns.QuestLevelText(questID, level) .. StatusText(questID, quest)):gsub("^, ", ""):gsub("^%l", string.upper)
+	local party = ns.PartyLine(questID, true) -- the others in your party on it, or done with it
+	if party then
+		meta = meta .. " - " .. party
+	end
+	y = PlaceText(sheet.meta, meta, y, 10)
 	y = PlaceText(sheet.goal, goal, y, 10)
 	y = PlaceText(sheet.objectives, quest and ObjectiveLines(quest) or "", y, 10)
 	local route, spots = {}, {}
@@ -393,6 +409,7 @@ local function Resize(sheet, width, height)
 	end
 	sheet.pinQuest:SetSize(buttonWidth, 22)
 	sheet.planChain:SetSize(buttonWidth, 22)
+	sheet.suggest:SetSize(buttonWidth, 22)
 end
 
 function ns.CreateQuestSheet(parent)
@@ -440,8 +457,37 @@ function ns.CreateQuestSheet(parent)
 	end
 	sheet.abandon = AddAction(ABANDON_QUEST_ABBREV, QuestMapQuestOptions_AbandonQuest)
 	sheet.abandon:SetPoint("BOTTOMLEFT")
-	sheet.share = AddAction(SHARE_QUEST_ABBREV, QuestMapQuestOptions_ShareQuest)
+	local SUGGEST_TIP = "Tell the others in your party who use Journal about this quest: a line in their chat window, and your name on its page for them. Nothing is accepted for anyone."
+	local function Suggest()
+		if ns.PartySuggest(sheet.questID) then
+			ns.RefreshBook()
+		end
+	end
+	sheet.share = AddAction(SHARE_QUEST_ABBREV, function(questID)
+		if sheet.isSuggesting then -- one the game cannot share: suggested to the party's Journals
+			Suggest()
+		else
+			QuestMapQuestOptions_ShareQuest(questID)
+		end
+	end)
 	sheet.share:SetPoint("LEFT", sheet.abandon, "RIGHT")
+	sheet.share:SetMotionScriptsWhileDisabled(true) -- grayed, it still says why
+	sheet.share:HookScript("OnEnter", function(self) -- as Suggest, it says what that does
+		local questID, tip = sheet.questID, nil
+		if sheet.isSuggesting then
+			tip = SUGGEST_TIP
+		elseif not self:IsEnabled() and questID then
+			tip = not C_QuestLog.IsPushableQuest(questID) and "The game does not let this quest be shared."
+				or not IsInGroup() and "Join a party to share this quest."
+				or nil
+		end
+		if tip then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+			GameTooltip:Show()
+		end
+	end)
+	sheet.share:HookScript("OnLeave", GameTooltip_Hide)
 	sheet.track = AddAction(TRACK_QUEST_ABBREV, QuestMapQuestOptions_TrackQuest)
 	sheet.track:SetPoint("LEFT", sheet.share, "RIGHT")
 
@@ -455,6 +501,10 @@ function ns.CreateQuestSheet(parent)
 		ns.RefreshBook()
 	end)
 	sheet.planChain:SetPoint("LEFT", sheet.pinQuest, "RIGHT")
+	sheet.suggest = ui.CreateButton(sheet, "Suggest", Suggest)
+	sheet.suggest:SetPoint("LEFT", sheet.planChain, "RIGHT")
+	sheet.suggest:Hide()
+	ns.ui.AddTooltip(sheet.suggest, SUGGEST_TIP)
 	ns.ui.AddTooltip(sheet.pinQuest, "Keep it under Your pursuits on the Journal page, with its stops on your map")
 	ns.ui.AddTooltip(sheet.planChain, "Keep the whole chain under Your pursuits, its next step on your map")
 	return sheet

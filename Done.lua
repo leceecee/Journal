@@ -131,7 +131,7 @@ local function AddLately(entries)
 			if title then -- one the game has not named yet comes in when it answers
 				table.insert(rows, {
 					texture = QUEST_ICON, name = title,
-					sub = (index == #days and "Today" or date("%A %d %B", day.time)) .. ((level or 0) > 0 and (", level %d"):format(level) or ""),
+					sub = (index == #days and "Today" or ns.Date("%A %d %B", day.time)) .. ((level or 0) > 0 and (", level %d"):format(level) or ""),
 					onClick = function()
 						ns.OpenQuest(questID)
 					end,
