@@ -235,6 +235,10 @@ local function FillRewards(sheet, rewards)
 end
 
 local function UpdateButtons(sheet, questID, isActive)
+	-- The star pursues the quest or stops, in your log or not; a quest you have done is not started again.
+	local isPursued = ns.IsPlanned({ kind = "quest", key = questID })
+	sheet.pin:SetPinned(isPursued)
+	sheet.pin:SetShown(isPursued or ns.QuestState(questID) ~= "done")
 	for _, button in ipairs({ sheet.abandon, sheet.share, sheet.track }) do
 		button:SetShown(isActive)
 	end
@@ -401,6 +405,7 @@ local function Resize(sheet, width, height)
 	for _, text in ipairs(sheet.texts) do
 		text:SetWidth(textWidth)
 	end
+	sheet.title:SetWidth(textWidth - 24) -- clear of the star
 	sheet.items.width, sheet.route.width, sheet.trail.width = textWidth, textWidth, textWidth
 	sheet.rewards.choices.width, sheet.rewards.items.width = width - PADDING, width - PADDING
 	local buttonWidth = math.floor(width / 3)
@@ -435,6 +440,11 @@ function ns.CreateQuestSheet(parent)
 
 	sheet.title = AddQuestText(sheet, sheet.content, ns.Font("QuestTitleFont"), 0)
 	sheet.meta = AddQuestText(sheet, sheet.content, ns.Font("QuestFontNormalSmall"), 0)
+	sheet.pin = ui.CreatePinButton(sheet.content, function() -- the same star as other pages
+		ns.TogglePlan({ kind = "quest", key = sheet.questID })
+		ns.RefreshBook()
+	end)
+	sheet.pin:SetPoint("TOPRIGHT", 2, 3)
 	sheet.goal = AddQuestText(sheet, sheet.content, ns.Font("QuestFont"), 0)
 	sheet.objectives = AddQuestText(sheet, sheet.content, ns.Font("QuestFontNormalSmall"), 0)
 	sheet.itemsTitle = AddQuestText(sheet, sheet.content, ns.Font("QuestTitleFont"), 0)
