@@ -754,6 +754,7 @@ local function GoBack()
 end
 
 function Layout()
+	ns.ui.StyleSearch(panel.find) -- the text size may have changed
 	local ui = ns.ui
 	local count = ui.IsWide() and 2 or 1
 	local width = ui.PlaceColumn(panel.kinds, "left", 1, count)

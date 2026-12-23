@@ -11,6 +11,7 @@ local TOO_HIGH = 1000 -- sorts what you cannot learn yet after the rest
 local MAP_PART = 0.36 -- of the page height
 
 local GATHER = { key = "gather", title = "Gathering" } -- the nodes of Herbalism, Mining, Fishing and Skinning
+local GATHER_WORDS = { [182] = "Herbs", [186] = "Veins", [356] = "Waters and pools", [393] = "Skins" }
 local INGREDIENTS = { key = "ingredients", title = "Ingredients" } -- Cooking: where what your recipes need comes from
 local FILTERS = {
 	{ key = "missing", title = "Missing" },
@@ -19,7 +20,7 @@ local FILTERS = {
 	{ key = "all", title = "All recipes" },
 }
 local SORTS = {
-	{ key = "fit", title = "Best for my skill" },
+	{ key = "fit", title = "Best fit" },
 	{ key = "skill", title = "By skill" },
 	{ key = "name", title = "By name" },
 	{ key = "ease", title = "Easiest to get" },
@@ -265,11 +266,23 @@ local function ShowList()
 	end
 	local rows, level = {}, ns.SkillLevel(skill)
 	local list = FindRecipes()
+	if ns.IsGathering(skill) then -- its few recipes, and the way back to what it gathers
+		table.insert(rows, {
+			icon = "communities-icon-searchmagnifyingglass",
+			name = "What to gather",
+			sub = ("%s by your skill, and where to go next"):format(GATHER_WORDS[skill] or "Nodes"),
+			onClick = function()
+				filter = "gather"
+				Keep()
+				Show()
+			end,
+		})
+	end
 	if not open and list[1] and ns.ui.IsWide() then -- there is a page for it anyway
 		open = list[1].recipe
 	end
 	for index = 1, math.min(MAX_ROWS, #list) do
-		rows[index] = Row(list[index], level)
+		table.insert(rows, Row(list[index], level))
 	end
 	if #list > MAX_ROWS then
 		table.insert(rows, { text = ("%d more. Search to find them."):format(#list - MAX_ROWS), faded = true })
@@ -307,12 +320,13 @@ local function ShowList()
 		end
 	end
 	local learned, total = #all - #missing, #all - unseen
-	local label = ("You know %d of %d recipes"):format(learned, total)
-	if unseen > 0 then
-		label = ("%s (and %d no one has recorded where to learn)"):format(label, unseen)
+	table.insert(rows, 1, { bar = learned, max = total, label = ("You know %d of %d recipes"):format(learned, total) })
+	local at = 2
+	if unseen > 0 then -- said under the bar: on it, it would not fit
+		table.insert(rows, at, { text = ("Not counted: %d more that no one has recorded where to learn."):format(unseen), faded = true })
+		at = at + 1
 	end
-	table.insert(rows, 1, { bar = learned, max = total, label = label })
-	table.insert(rows, 2, { heading = ("%s (%d)"):format(ns.CRAFTS[skill], #list) })
+	table.insert(rows, at, { heading = ("%s (%d)"):format(ns.CRAFTS[skill], #list) })
 	panel.list:Fill(rows, table.concat({ skill, filter, place, tostring(placeMap), sort, tostring(isReversed), search }, "/"))
 end
 
@@ -516,6 +530,9 @@ end
 -- Opens a profession from another page, with what is missing on a map when one is given.
 -- wanted: true for its nodes there rather than its recipes, or the name of a view ("ingredients").
 function ns.OpenCraft(newSkill, mapID, wanted)
+	if not isLoaded then -- what was kept first, so the view asked for here is not undone by it
+		LoadKept()
+	end
 	if newSkill ~= skill then
 		ClearSearch()
 	end
@@ -551,6 +568,7 @@ local function Layout()
 	-- top right searches the whole game and narrows no page).
 	ui.PlaceColumn(panel.find, "left", 1, count, ui.VIEWS_HEIGHT + ROW)
 	panel.find:SetHeight(22)
+	ui.StyleSearch(panel.find)
 	panel.list:Place("left", 1, count, ui.VIEWS_HEIGHT + 2 * ROW)
 	-- Above the open recipe: the way back to the shopping list, and the star
 	ui.PlaceColumn(panel.buttons, count == 2 and "left" or "right", count, count)

@@ -6,7 +6,7 @@ local _, ns = ...
 
 local COOKING = 185 -- the skill line
 ns.COOKING = COOKING
-local MAX_PLACES = 200 -- places measured to find the closest source of an ingredient
+local MAX_PLACES = 30 -- places of each source measured to find the closest
 local GREY = 4
 
 function ns.IsCooking(skill)
@@ -185,12 +185,10 @@ local function Closest(ingredient)
 		local inZone, spots = {}, {}
 		for _, source in ipairs(ingredient.sources) do
 			if IsFarmable(source) or not onlyFarmable then
-				for _, place in ipairs(source.places) do
+				for index = 1, math.min(#source.places, MAX_PLACES) do -- every source measured
+					local place = source.places[index]
 					local isHere = here and IsOn(place.map, { here })
-					local list = isHere and inZone or spots
-					if #list < MAX_PLACES then
-						table.insert(list, { source = source, place = place, far = Distance(place.map, place.x, place.y) })
-					end
+					table.insert(isHere and inZone or spots, { source = source, place = place, far = Distance(place.map, place.x, place.y) })
 				end
 			end
 		end

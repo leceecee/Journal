@@ -326,14 +326,15 @@ end
 function ns.TradeRows()
 	local rows = {}
 	for _, trade in ipairs(ns.MyTrades()) do
-		local hasRecipes = #ns.CraftRecipes(trade.skill) > 0
+		local hasRecipes, isGathering = #ns.CraftRecipes(trade.skill) > 0, ns.IsGathering(trade.skill)
 		Add(rows, {
 			texture = trade.texture,
 			name = trade.name,
-			sub = hasRecipes and ("%d recipes you do not know yet"):format(#ns.MissingRecipes(trade.skill)) or nil,
+			sub = isGathering and "What to gather, by your skill" -- a gatherer's way is its nodes, not its few recipes
+				or hasRecipes and ("%d recipes you do not know yet"):format(#ns.MissingRecipes(trade.skill)) or nil,
 			right = ("%d / %d"):format(trade.level, trade.highest),
-			onClick = hasRecipes and function()
-				ns.OpenCraft(trade.skill)
+			onClick = (hasRecipes or isGathering) and function()
+				ns.OpenCraft(trade.skill, nil, isGathering or nil)
 			end or nil,
 		})
 	end

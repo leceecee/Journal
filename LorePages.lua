@@ -158,7 +158,10 @@ local function NearFirst(sources)
 	end)
 end
 
--- The places of an entry per map, the fullest map first: { { map, places }, ... }
+-- The places of an entry per map: { { map, places }, ... }
+local MAX_MEASURED = 20 -- places of a map measured to find how far it is
+
+-- One group of places for each map: your own map first, then the closest (its nearest place).
 local function PlacesByMap(entry)
 	local groups, byMap = {}, {}
 	for _, place in ipairs(entry.places) do
@@ -170,7 +173,21 @@ local function PlacesByMap(entry)
 		end
 		table.insert(group.places, place)
 	end
-	return groups
+	if #groups < 2 then
+		return groups
+	end
+	local here = C_Map.GetBestMapForUnit("player")
+	return ns.NearestFirst(groups, function(group, Distance)
+		if here and (group.map == here or ns.MapInArea(here, group.map)) then
+			return -1
+		end
+		local nearest = math.huge
+		for index = 1, math.min(#group.places, MAX_MEASURED) do
+			local place = group.places[index]
+			nearest = math.min(nearest, Distance(place.map, place.x, place.y))
+		end
+		return nearest
+	end)
 end
 
 -- "33%" was counted in Forever, "1 of 7" was too, but on few corpses, "~33%" is a Classic estimate.
@@ -313,7 +330,17 @@ function SUB.object(entry)
 	if entry.water then
 		return ("No fish gets away with skill %d"):format(entry.skill)
 	end
-	local others = entry.dungeon and 0 or #PlacesByMap(entry) - 1
+	local others = 0 -- how many other maps: counted, not sorted by distance (this runs for every row)
+	if not entry.dungeon then
+		local seen = {}
+		for _, place in ipairs(entry.places) do
+			if not seen[place.map] then
+				seen[place.map] = true
+				others = others + 1
+			end
+		end
+		others = math.max(0, others - 1)
+	end
 	return (entry.skill and entry.skill > 0 and "Needs skill " .. entry.skill .. ", " or "") .. PlaceText(entry) .. (others > 0 and (" and %d more"):format(others) or "")
 end
 
@@ -1140,7 +1167,7 @@ function PAGE.object(object)
 		end
 	end
 	AddDrops(main, object, object.water and "What bites, most valuable first" or "Holds, most valuable first", nil, 14)
-	AddArea(more, object.water or object.places[1] and object.places[1].map)
+	AddArea(more, object.water or groups[1] and groups[1].map) -- the map the page opens on
 	return main, more, spots
 end
 

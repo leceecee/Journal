@@ -380,6 +380,7 @@ function SelectView(newView)
 	book.search:Show() -- on every page: it finds anything in the game
 	book.search:SetText(view.panel == "lookup" and searches[view.key] or "") -- Lookup keeps what it looked up
 	book.search.Instructions:SetText("Search")
+	ns.ui.StyleSearch(book.search)
 	book.search:ClearFocus()
 	if view.panel == "workspace" then
 		ns.SetWorkspaceView(view.key, isArriving)
@@ -647,8 +648,18 @@ local function AddTooltip(button, text)
 	button:HookScript("OnLeave", GameTooltip_Hide)
 end
 
+-- A search box in the addon's own small font, as its menus: what you type in white, the hint
+-- in light grey (the game's own hint grey is too dim on the box). Again when the text size changes.
+local SEARCH_HINT = { 0.78, 0.78, 0.78 }
+local function StyleSearch(box)
+	box:SetFontObject(ns.Font("GameFontHighlightSmall"))
+	box.Instructions:SetFontObject(ns.Font("GameFontHighlightSmall"))
+	box.Instructions:SetTextColor(unpack(SEARCH_HINT))
+end
+
 -- Shared with the other pages.
 ns.ui = {
+	StyleSearch = StyleSearch,
 	AddTooltip = AddTooltip,
 	INK = INK,
 	VIEWS_HEIGHT = VIEWS_HEIGHT,
