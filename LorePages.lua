@@ -118,12 +118,19 @@ local function PlaceText(entry)
 		return ns.MapName(entry.water)
 	end
 	local current = C_Map.GetBestMapForUnit("player")
+	local maps, seen = {}, {} -- one spot of each map, to find the closest
 	for _, place in ipairs(entry.places) do
 		if place.map == current then
 			return ns.MapName(current)
+		elseif not seen[place.map] then
+			seen[place.map] = true
+			table.insert(maps, place)
 		end
 	end
-	return entry.places[1] and ns.MapName(entry.places[1].map) or "Place unknown"
+	local nearest = ns.NearestFirst(maps, function(place, Distance)
+		return Distance(place.map, place.x, place.y)
+	end)[1]
+	return nearest and ns.MapName(nearest.map) or "Place unknown"
 end
 
 -- The continent a map lies on, or the map itself.

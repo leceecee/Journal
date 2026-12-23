@@ -41,15 +41,23 @@ local function Numbers(text)
 end
 
 -- "1422,54.3,35.5,.../1423,..." in the form the maps use.
+-- "map,x,y,..." per map, or "map:spawns,x,y,...": the points are a sample, spawns how many there are.
+-- Returns the places, and the spawns of each map when the data has them.
 local function Places(text, name)
-	local places = {}
+	local places, spawns = {}, nil
 	for _, part in ipairs(text and text ~= "" and Split(text, "/") or {}) do
 		local numbers = Split(part, ",")
+		local map, count = numbers[1]:match("^(%d+):?(%d*)$")
+		map = tonumber(map)
+		if count ~= "" then
+			spawns = spawns or {}
+			spawns[map] = tonumber(count)
+		end
 		for index = 2, #numbers - 1, 2 do
-			table.insert(places, { giver = name, map = tonumber(numbers[1]), x = tonumber(numbers[index]) / 100, y = tonumber(numbers[index + 1]) / 100 })
+			table.insert(places, { giver = name, map = map, x = tonumber(numbers[index]) / 100, y = tonumber(numbers[index + 1]) / 100 })
 		end
 	end
-	return places
+	return places, spawns
 end
 
 local function Number(text)
@@ -88,8 +96,9 @@ function READ.creature(id, f)
 end
 
 function READ.object(id, f)
-	local craft, skill = (f[2] or ""):match("(%a+):(%d+)")
-	return { craft = craft, skill = tonumber(skill), dungeon = f[3] ~= "" and f[3] or nil, count = Number(f[4]), places = Places(f[5], f[1]),
+	local craft, skill = (f[2] or ""):match("(%a+):(%w*)") -- no number: the skill is not recorded
+	local places, spawns = Places(f[5], f[1])
+	return { craft = craft, skill = tonumber(skill), dungeon = f[3] ~= "" and f[3] or nil, count = Number(f[4]), places = places, spawns = spawns,
 		water = tonumber(f[5]) } -- the map of open water, which is everywhere on it
 end
 

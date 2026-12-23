@@ -450,6 +450,26 @@ local function AddRecipes(entries, mapID)
 	end
 end
 
+-- For each gathering profession you have: what it can take here, best for your skill first.
+local MAX_GATHER = 6
+local function AddGathering(entries, mapID)
+	for _, trade in ipairs(mapID and ns.MyTrades() or {}) do
+		local found = ns.IsGathering(trade.skill) and ns.GatherList(trade.skill, { mapID }) or {}
+		if #found > 0 then
+			Add(entries, { heading = ("%s here (%d)"):format(trade.name, #found) })
+			for index = 1, math.min(#found, MAX_GATHER) do
+				Add(entries, ns.GatherRow(trade.skill, found[index], { mapID }))
+			end
+			Add(entries, {
+				name = #found > MAX_GATHER and ("All %d, and where to go next"):format(#found) or "Where to go next for your skill",
+				onClick = function()
+					ns.OpenCraft(trade.skill, nil, true)
+				end,
+			})
+		end
+	end
+end
+
 -- For a hunter: the beasts to tame here, and what each brings to Beast Training.
 local function AddBeasts(entries, mapID)
 	if not (mapID and ns.IsHunter()) then
@@ -570,6 +590,7 @@ function ns.ZoneEntries(name)
 	AddServices(entries, mapID)
 	AddDungeons(entries, mapID)
 	AddRecipes(entries, mapID)
+	AddGathering(entries, mapID)
 	AddBeasts(entries, mapID)
 	AddChains(entries, name)
 	if not zone and #entries == 1 then
@@ -671,6 +692,7 @@ function ns.ItemFooter(item)
 		local mapID = ns.MapByName(item.name)
 		AddDungeons(entries, mapID)
 		AddRecipes(entries, mapID)
+		AddGathering(entries, mapID)
 		AddChains(entries, item.name)
 	end
 	return entries

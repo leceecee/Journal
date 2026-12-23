@@ -5,10 +5,12 @@ local _, ns = ...
 
 local ROW = 34
 local MAX_ROWS = 300
+local MAX_NEXT = 5 -- where to go next, for a gathering profession
 local MAX_ZONES = 12
 local TOO_HIGH = 1000 -- sorts what you cannot learn yet after the rest
 local MAP_PART = 0.36 -- of the page height
 
+local GATHER = { key = "gather", title = "Gathering" } -- the nodes of Herbalism, Mining, Fishing and Skinning
 local FILTERS = {
 	{ key = "missing", title = "Missing" },
 	{ key = "known", title = "Known" },
@@ -45,6 +47,9 @@ local function LoadKept()
 	if kept then
 		skill = skill or kept.skill
 		filter, sort, isReversed = kept.filter or filter, kept.sort or sort, kept.isReversed or false
+		if skill and ns.IsGathering(skill) then -- a gatherer opens on what to gather
+			filter = "gather"
+		end
 		if place ~= "map" then
 			place = kept.place or place
 		end
@@ -171,7 +176,66 @@ local function Row(found, level)
 	return row
 end
 
+-- Gathering: the nodes on the places chosen, best for your skill first. A click shows where they are.
+-- A search belongs to the profession it was typed for (or to finding a trainer, before any).
+local function ClearSearch()
+	search = ""
+	if panel and panel.find:GetText() ~= "" then
+		panel.find:SetText("")
+	end
+end
+
+local function ShowGatherList()
+	local maps = WantedMaps()
+	local rows, hasPools = {}, false
+	for _, node in ipairs(ns.GatherList(skill, maps, search)) do
+		if #rows >= MAX_ROWS then
+			break
+		end
+		if node.isPool and not hasPools then -- after the waters: the schools in them
+			hasPools = true
+			table.insert(rows, { heading = "Pools and schools" })
+		end
+		local row = ns.GatherRow(skill, node, maps)
+		row.selected = node.entry == open
+		row.onClick = function()
+			Select(node.entry)
+		end
+		table.insert(rows, row)
+	end
+	if #rows == 0 and search ~= "" then
+		table.insert(rows, {
+			icon = "communities-icon-searchmagnifyingglass",
+			name = ("Nothing to gather matches \"%s\""):format(search),
+			sub = "Click to clear the search",
+			onClick = function()
+				ClearSearch()
+				Show()
+			end,
+		})
+	elseif #rows == 0 then
+		table.insert(rows, { text = maps and "Nothing to gather there. Try Anywhere." or "Nothing found.", faded = true })
+	end
+	local level, highest = ns.SkillLevel(skill), 0
+	for _, trade in ipairs(ns.MyTrades()) do
+		highest = trade.skill == skill and trade.highest or highest
+	end
+	table.insert(rows, 1, { bar = level, max = math.max(1, highest), label = ("Your skill is %d of %d"):format(level, highest) })
+	table.insert(rows, 2, { heading = ("%s: what to gather"):format(ns.CRAFTS[skill]) })
+	local zones = not maps and search == "" and ns.GatherZones(skill, MAX_NEXT) or {}
+	if #zones > 0 then -- where to go for your skill, before the whole list
+		table.insert(rows, 2, { heading = "Where to go next" })
+		for index, zone in ipairs(zones) do
+			table.insert(rows, 2 + index, ns.GatherZoneRow(zone))
+		end
+	end
+	panel.list:Fill(rows, table.concat({ skill, filter, place, tostring(placeMap), search }, "/"))
+end
+
 local function ShowList()
+	if filter == "gather" then
+		return ShowGatherList()
+	end
 	local rows, level = {}, ns.SkillLevel(skill)
 	local list = FindRecipes()
 	if not open and list[1] and ns.ui.IsWide() then -- there is a page for it anyway
@@ -337,7 +401,12 @@ function Show()
 	if not isLoaded then
 		LoadKept()
 	end
-	local crafts, options = ns.MyCrafts(), {}
+	local crafts, options = {}, {}
+	for _, trade in ipairs(ns.MyTrades()) do -- what makes things, and what gathers
+		if #ns.CraftRecipes(trade.skill) > 0 or ns.IsGathering(trade.skill) then
+			table.insert(crafts, trade)
+		end
+	end
 	local isMine = false
 	for _, craft in ipairs(crafts) do
 		table.insert(options, { key = craft.skill, title = craft.name })
@@ -350,11 +419,17 @@ function Show()
 				skill = craft.skill
 			end
 		end
+		filter = ns.IsGathering(skill) and "gather" or filter
+		ClearSearch()
 	elseif skill and not isMine then
 		table.insert(options, { key = skill, title = ns.CRAFTS[skill] })
 	end
 	panel.crafts:Fill(options, skill, function(chosen)
+		if chosen.key ~= skill then
+			ClearSearch()
+		end
 		skill, open = chosen.key, nil
+		filter = ns.IsGathering(skill) and "gather" or (filter == "gather" and "missing" or filter) -- a gatherer starts on what to gather
 		if place == "map" then -- that map was chosen for the other profession
 			place, placeMap = "any", nil
 		end
@@ -366,7 +441,19 @@ function Show()
 	end
 	panel.empty:SetShown(skill == nil)
 	if skill then
-		panel.filters:Fill(FILTERS, filter, function(chosen)
+		local hasRecipes, filters = #ns.CraftRecipes(skill) > 0, {}
+		if not hasRecipes or not ns.IsGathering(skill) then -- what a profession can do: gather, make, or both
+			filter = hasRecipes and (filter == "gather" and "missing" or filter) or "gather"
+		end
+		for _, option in ipairs(ns.IsGathering(skill) and { GATHER } or {}) do
+			table.insert(filters, option)
+		end
+		for _, option in ipairs(hasRecipes and FILTERS or {}) do
+			table.insert(filters, option)
+		end
+		panel.sorts:SetShown(filter ~= "gather") -- best for your skill, always
+		panel.find.Instructions:SetText(filter == "gather" and "Find what to gather" or "Find a recipe or where it is learned")
+		panel.filters:Fill(filters, filter, function(chosen)
 			filter = chosen.key
 			Keep()
 			Show()
@@ -395,8 +482,12 @@ function Show()
 end
 
 -- Opens a profession from another page, with what is missing on a map when one is given.
-function ns.OpenCraft(newSkill, mapID)
-	skill, open, filter = newSkill, nil, "missing"
+-- isGathering: its nodes there rather than its recipes.
+function ns.OpenCraft(newSkill, mapID, isGathering)
+	if newSkill ~= skill then
+		ClearSearch()
+	end
+	skill, open, filter = newSkill, nil, isGathering and "gather" or "missing"
 	placeMap, place = mapID or placeMap, mapID and "map" or "any"
 	ns.OpenTab("professions")
 end
