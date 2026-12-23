@@ -582,7 +582,7 @@ function ns.TrainerTile()
 			table.insert(tile.tip, spell.name .. (spell.rank and (" (" .. spell.rank .. ")") or "") .. ", " .. ns.Money(spell.cost))
 		end
 		if #training.discounts > 0 then
-			table.insert(tile.tip, ("10%% off at trainers of a faction you are Honored with: %s."):format(table.concat(training.discounts, " and ")))
+			table.insert(tile.tip, ("Trainers of a faction you are Honored with give you 10%% off: %s."):format(table.concat(training.discounts, " and ")))
 		end
 	else
 		tile.value = "Up to date"

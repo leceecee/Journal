@@ -10,7 +10,7 @@ ns.QUEST_FILTERS = {
 	{ key = "travel", title = "Leads elsewhere" },
 }
 -- The views of a quest list: with the party's, while someone in it runs Journal and the setting is on.
-local PARTY_FILTER = { key = "party", title = "My party can do" }
+local PARTY_FILTER = { key = "party", title = "What my party can do" }
 local function HasPartyView()
 	return ns.Setting("partyCanDo") and ns.PartyHasJournal()
 end
@@ -293,7 +293,7 @@ local function RunText(count)
 	if count.finished + count.active + count.ready + count.easy + count.elsewhere == 0 then
 		return count.later > 0 and "Nothing to do here right now." or "Everything here is done."
 	elseif count.active + count.ready + count.easy + count.elsewhere == 0 then
-		return ("Nothing left but to hand in %d quests."):format(count.finished)
+		return count.finished == 1 and "Nothing left but to hand in 1 quest." or ("Nothing left but to hand in %d quests."):format(count.finished)
 	end
 	local parts = {}
 	for _, part in ipairs({ { count.finished, "%d to hand in" }, { count.active, "%d still to do" }, { count.ready, "%d to pick up" }, { count.easy, "%d far below your level" }, { count.elsewhere, "%d to pick up elsewhere" }, { count.later, "%d later" } }) do
@@ -467,7 +467,7 @@ function ns.Ledger(item, options)
 	end
 	if #ids == 0 then
 		local isFiltered = filter ~= "all" or options.search ~= ""
-		local text = isFiltered and "No quests here match. Choose All to see the rest." or "No quests here right now."
+		local text = isFiltered and "No quests here match. Choose All quests to see the rest." or "No quests here right now."
 		if filter == "party" and options.search == "" then
 			text = "None here your party can pick up, as far as their Journals have said."
 		end

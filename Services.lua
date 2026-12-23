@@ -495,7 +495,7 @@ function ns.MyServices()
 	end
 	local water, food = ns.ConjuredLevel("water"), ns.ConjuredLevel("food")
 	if water > 0 or food > 0 then
-		table.insert(list, { key = "supplies", name = "Water and food", icon = 135862, water = water, food = food })
+		table.insert(list, { key = "supplies", name = "Food and water", icon = 135862, water = water, food = food })
 	end
 	for _, trade in ipairs(ns.MyTrades()) do
 		if not GATHERING[trade.skill] and trade.skill ~= 185 and trade.skill ~= 129 then -- cooking and first aid are not sold

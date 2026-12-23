@@ -505,7 +505,7 @@ function ns.CreateQuestSheet(parent)
 	sheet.suggest:SetPoint("LEFT", sheet.planChain, "RIGHT")
 	sheet.suggest:Hide()
 	ns.ui.AddTooltip(sheet.suggest, SUGGEST_TIP)
-	ns.ui.AddTooltip(sheet.pinQuest, "Keep it under Your pursuits on the Journal page, with its stops on your map")
+	ns.ui.AddTooltip(sheet.pinQuest, "Keep it under Your pursuits on Today, with its stops on your map")
 	ns.ui.AddTooltip(sheet.planChain, "Keep the whole chain under Your pursuits, its next step on your map")
 	return sheet
 end

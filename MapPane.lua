@@ -696,7 +696,7 @@ function Refresh()
 	for _, entry in ipairs(found) do
 		table.insert(rowsShown, entry)
 	end
-	local emptyText = source and #found == 0 and hiddenCount > 0 and ("%d quests here are hidden by the menu above the list."):format(hiddenCount)
+	local emptyText = source and #found == 0 and hiddenCount > 0 and (hiddenCount == 1 and "1 quest here is hidden by the menu above the list." or ("%d quests here are hidden by the menu above the list."):format(hiddenCount))
 		or interest.key == "zone" and search == "" and ("No quests start in %s."):format(MapName(area))
 		or interest.key == "marks" and search == "" and (#marks > 0 and ("No marks in %s: zoom out to see the others."):format(MapName(area)) or "Nothing marked yet.")
 		or not source and search == "" and not IsEverywhere() and ("None in %s."):format(MapName(area))
@@ -922,7 +922,7 @@ local function AddMapButtons(parent)
 			OpenMap(info.parentMapID)
 		end
 	end)
-	parent.myZone = ns.ui.CreateButton(parent, "My zone", function()
+	parent.myZone = ns.ui.CreateButton(parent, "Your zone", function()
 		OpenMap(C_Map.GetBestMapForUnit("player") or mapID)
 	end)
 	parent.myZone:SetPoint("LEFT", parent.zoomOut, "RIGHT", 4, 0)

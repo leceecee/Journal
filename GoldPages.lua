@@ -89,7 +89,7 @@ local function AddServices(entries, days)
 	AddTotals(entries, days, "services")
 	for key, service in pairs(byService) do
 		local skill = tonumber(key:match("^craft:(%d+)$"))
-		Add(entries, { name = skill and ns.CRAFTS[skill] or (key == "supplies" and "Water and food") or key, right = ns.Money(service.gold), sub = Plural(service.count, "sale") })
+		Add(entries, { name = skill and ns.CRAFTS[skill] or (key == "supplies" and "Food and water") or key, right = ns.Money(service.gold), sub = Plural(service.count, "sale") })
 	end
 end
 

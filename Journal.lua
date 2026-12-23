@@ -24,6 +24,10 @@ end
 
 local MAX_ZONE_LINES = 20
 
+local function RecipesLeft(count)
+	return count == 1 and "1 recipe you do not know yet" or ("%d recipes you do not know yet"):format(count)
+end
+
 local function OverallProgress()
 	local total = { done = 0, total = 0, zones = {} }
 	for _, zone in ipairs(ns.Zones()) do
@@ -107,7 +111,7 @@ local function AddHere(entries)
 	end
 	local sub = TravelText(finished, active, ready, easy)
 	if favored > 0 then
-		sub = ("%s; %d for the %s"):format(sub, favored, faction)
+		sub = ("%s; %d for %s"):format(sub, favored, faction)
 	end
 	Add(entries, { heading = "You are here" })
 	Add(entries, {
@@ -165,7 +169,7 @@ local function AddFinished(entries, quests)
 	if #quests > 0 then
 		Add(entries, {
 			icon = "questlog-questtypeicon-quest",
-			name = ("All %d quests in your log"):format(#quests),
+			name = #quests == 1 and "The 1 quest in your log" or ("All %d quests in your log"):format(#quests),
 			onClick = function()
 				ns.OpenTab("log")
 			end,
@@ -210,7 +214,7 @@ local function AddBags(entries, report)
 	Add(entries, {
 		icon = leftovers > 0 and "questlog-questtypeicon-questfailed" or "questlog-questtypeicon-quest",
 		name = leftovers > 0 and (leftovers == 1 and "1 quest item you no longer need" or leftovers .. " quest items you no longer need") or "No quest item left over in your bags",
-		sub = (leftovers > 0 and (unknown > 0 and ("Check before deleting: no quest Journal knows of uses %s. "):format(leftovers == 1 and "it" or "them") or "Safe to sell or throw away. ") or "") .. (inUse > 0 and (inUse == 1 and "1 quest item" or inUse .. " quest items") .. " still needed" .. (Count("starter") > 0 and ", " .. Count("starter") .. " of them can start a quest" or "") or ""),
+		sub = (leftovers > 0 and (unknown > 0 and ("Check before deleting: no quest Journal knows of uses %s."):format(leftovers == 1 and "it" or "them") or "Safe to sell or throw away.") .. (inUse > 0 and " " or "") or "") .. (inUse > 0 and (inUse == 1 and "1 quest item" or inUse .. " quest items") .. " still needed" .. (Count("starter") > 0 and ", " .. Count("starter") .. " of them can start a quest" or "") or ""),
 		onClick = function()
 			ns.OpenTab(leftovers > 0 and "leftovers" or "items")
 		end,
@@ -331,7 +335,7 @@ function ns.TradeRows()
 			texture = trade.texture,
 			name = trade.name,
 			sub = isGathering and "What to gather, by your skill" -- a gatherer's way is its nodes, not its few recipes
-				or hasRecipes and ("%d recipes you do not know yet"):format(#ns.MissingRecipes(trade.skill)) or nil,
+				or hasRecipes and RecipesLeft(#ns.MissingRecipes(trade.skill)) or nil,
 			right = ("%d / %d"):format(trade.level, trade.highest),
 			onClick = (hasRecipes or isGathering) and function()
 				ns.OpenCraft(trade.skill, nil, isGathering or nil)
@@ -472,7 +476,7 @@ local function AddLevelCard(entries)
 			label = "of a level to hand in",
 			dim = ready == 0,
 			tip = {
-				("%d finished quests give %s experience."):format(readyCount, BreakUpLargeNumbers(ready)),
+				(readyCount == 1 and "1 finished quest gives %s experience." or ("%d finished quests give %%s experience."):format(readyCount)):format(BreakUpLargeNumbers(ready)),
 				("Everything in your log gives %s, %d%% of a level."):format(BreakUpLargeNumbers(all), all / needed * 100),
 				"Experience as the game gives it at your current level.",
 			},
@@ -698,7 +702,7 @@ function ns.ShowJournal(report, search)
 	if ns.Setting("keyOpensJournal") then -- its key opens the book, so the game's own log is here
 		local key = GetBindingKey("TOGGLEQUESTLOG")
 		Add(entries, { texture = "Interface\\QuestFrame\\UI-QuestLog-BookIcon", name = "The game's quest log",
-			sub = key and ("%s opens Journal: this opens the game's own"):format(GetBindingText(key)) or "The game's own window",
+			sub = key and ("%s opens Journal: this opens the game's own window"):format(GetBindingText(key)) or "The game's own window",
 			onClick = function()
 				ns.OpenGameQuestLog()
 			end })

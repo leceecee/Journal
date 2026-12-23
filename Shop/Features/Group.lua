@@ -69,7 +69,7 @@ local function noRoom(customer, state)
   elseif state == "partyFull" and ns.db.profile.autoRaid and IsInGroup() and ns.GroupIsCustomers() then
     ns.MakeRaid()
   elseif state == "partyFull" then
-    notifyOnce(L["Group is full. Make room or turn on raids in Options."], "warn")
+    notifyOnce(L["Group is full. Make room, or let it become a raid on Finding customers."], "warn")
   else
     notifyOnce(L["Raid is full. Make room to invite more."], "warn")
   end

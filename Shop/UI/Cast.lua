@@ -196,7 +196,8 @@ function Cast:Look()
 		if not ns.IsResting() then
 			return { icon = ns.ItemIcon(ns.LIMINAL_SCROLL), title = title, sub = L["Rest in an inn or a city first"] }
 		end
-		local sub = string.format(L["%s, %d scrolls left"], where, ns.Pickup:Scrolls())
+		local scrolls = ns.Pickup:Scrolls()
+		local sub = string.format(scrolls == 1 and L["%s, 1 scroll left"] or L["%s, %d scrolls left"], where, scrolls)
 		if away.restAsked then
 			sub = string.format(L["%s, asked to go into the inn"], where)
 		end

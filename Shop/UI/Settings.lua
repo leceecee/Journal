@@ -147,7 +147,7 @@ function Settings.ClearBlocked()
 end
 
 Settings.CUSTOMERS = {
-  { key = "autoInvite", text = L["Invite people who whisper you"], hint = L["On: invited and answered at once. Off: they wait in the Shop Window for your click."] },
+  { key = "autoInvite", text = L["Invite people who whisper you"], hint = L["On: invited and answered at once. Off: they wait in the shop window for your click."] },
   {
     key = "quiet", text = L["Only invite, send no whispers"],
     hint = L["Every whisper stays off, the price and short payments too. Your texts on the Whispers page are kept."],
@@ -163,7 +163,7 @@ Settings.CUSTOMERS = {
   },
   {
     key = "inviteChat", text = L["Invite people asking in chat right away"],
-    hint = L["Say, yell, General and routes from your city. Off: they wait in the Shop Window. Unasked invites can get you reported."],
+    hint = L["Say, yell, General and routes from your city. Off: they wait in the shop window. Unasked invites can get you reported."],
   },
   { key = "declineInvites", text = L["Decline group invites and invite them instead"], hint = L["You stay the leader, so your portal works for the whole group."] },
   {
@@ -326,7 +326,7 @@ Settings.MESSAGES = {
     },
   },
   {
-    title = L["Food & water"],
+    title = L["Food and water"],
     {
       key = "supplyQuote", text = L["Food and water price"],
       hint = L["They asked only for food or water. Nobody is invited, they just trade you."],

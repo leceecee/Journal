@@ -45,7 +45,7 @@ function Session:CanOpen()
   if ns.Portals:Any() then return true end
   local conjures = #ns.Stock.Known() > 0
   if conjures and ns.Supplies:On() then return true end
-  if conjures then return false, L["You know no portal spell yet. Turn on Food & water to sell water and food."] end
+  if conjures then return false, L["You know no portal spell yet. Turn on Sell food and water to sell food and water."] end
   return false, L["You know no portal spell on this character."]
 end
 

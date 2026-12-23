@@ -118,12 +118,12 @@ local pumping = false
 local function supplies()
   local water, food = ns.Stock.Offer("water"), ns.Stock.Offer("food")
   if water and food and water.level == food.level then
-    return string.format(L["level %d water and food"], water.level)
+    return string.format(L["level %d food and water"], water.level)
   end
-  if water and food then return string.format(L["level %d water and level %d food"], water.level, food.level) end
+  if water and food then return string.format(L["level %d food and level %d water"], food.level, water.level) end
   if water then return string.format(L["level %d water"], water.level) end
   if food then return string.format(L["level %d food"], food.level) end
-  return L["water and food"]
+  return L["food and water"]
 end
 
 local function goodsPart(order, kind, stacks)

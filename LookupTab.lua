@@ -405,7 +405,7 @@ local function AddCrafts(rows)
 	for _, entry in ipairs(crafts) do
 		table.insert(rows, {
 			name = entry.name,
-			sub = ("%d recipes%s"):format(count[entry.skill] or 0, entry.level > 0 and ", your skill is " .. entry.level or ""),
+			sub = ("%d %s%s"):format(count[entry.skill] or 0, count[entry.skill] == 1 and "recipe" or "recipes", entry.level > 0 and ", your skill is " .. entry.level or ""),
 			texture = "Interface\\Icons\\INV_Misc_Note_05",
 			onClick = function()
 				craft = entry.skill

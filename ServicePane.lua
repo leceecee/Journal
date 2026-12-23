@@ -129,7 +129,7 @@ local function RowTooltip(row)
 		GameTooltip:SetText(row.customer.name)
 		GameTooltip:AddLine(row.status:GetText(), 1, 1, 1, true)
 		GameTooltip:AddLine("Click to invite them and, unless whispers are off, send the price.", 0.6, 0.8, 1, true)
-		GameTooltip:AddLine("The icon changes the city. The cross takes them off the list; shift-click it to block them.", 0.6, 0.8, 1, true)
+		GameTooltip:AddLine("The icon changes the city. The cross takes them off the list. Shift-click it to block them for good.", 0.6, 0.8, 1, true)
 		local reports = ReportLines(row.customer.key)
 		if reports then
 			GameTooltip:AddLine("Reported by other mages:", 1, 0.35, 0.3)
@@ -140,7 +140,7 @@ local function RowTooltip(row)
 		GameTooltip:AddLine(row.status:GetText(), 1, 1, 1, true)
 		GameTooltip:AddLine("Click to target them for the trade. Right-click whispers them the price again.", 0.6, 0.8, 1, true)
 		if ns.Shop.Customers:Find(row.order.key) then
-			GameTooltip:AddLine("They asked for a portal too: they are in the Portals window as well.", 1, 0.9, 0.5, true)
+			GameTooltip:AddLine("They asked for a portal too: they are in the portals' shop window as well.", 1, 0.9, 0.5, true)
 		end
 	end
 	GameTooltip:Show()
@@ -324,7 +324,7 @@ local function CreateLeadRow(pane)
 		if self.lead then
 			GameTooltip:AddLine("Click to invite. They asked far off, in trade, or your switches leave the invite to you.", 0.6, 0.8, 1, true)
 		elseif self.spellName then
-			GameTooltip:AddLine(("Click to cast %s."):format(self.spellName), 0.6, 0.8, 1, true)
+			GameTooltip:AddLine(("Click to cast %s"):format(self.spellName), 0.6, 0.8, 1, true)
 		end
 		GameTooltip:Show()
 	end)
@@ -459,11 +459,11 @@ local function CreateFooter(window)
 	footer.post = CreateFrame("Button", nil, footer, "UIPanelButtonTemplate")
 	footer.post:SetSize(80, 22)
 	footer.post:SetPoint("LEFT")
-	footer.post:SetText("Post ad")
+	footer.post:SetText("Post advert")
 	footer.post:SetScript("OnClick", function()
 		ns.Shop.Ads:Advertise() -- the game only lets a click or a key post to a channel
 	end)
-	SimpleTooltip(footer.post, "Advertise", "Posts your advert once to the channels chosen on the Portals page.")
+	SimpleTooltip(footer.post, "Advertise", "Posts your advert once to the channels chosen on the Adverts page.")
 	footer.ad = footer:CreateFontString(nil, "ARTWORK", ns.Font("GameFontHighlightSmall"))
 	footer.ad:SetPoint("LEFT", footer.post, "RIGHT", 6, 0)
 	footer.ad:Hide()
@@ -659,9 +659,9 @@ function Window:RefreshCraft()
 			row.mats = mats
 			local matsText = ""
 			if mats and #mats.lines > 0 then
-				matsText = mats.short == 0 and ", you have the mats" or (", short %d of %d mats"):format(mats.short, #mats.lines)
+				matsText = mats.short == 0 and ", you have the materials" or (", short %d of %d materials"):format(mats.short, #mats.lines)
 			end
-			row.price:SetText(mats and mats.cost and ("Your mats %s"):format(ns.Money(mats.cost)) or "")
+			row.price:SetText(mats and mats.cost and ("Your materials %s"):format(ns.Money(mats.cost)) or "")
 			row.sub:SetText(("%s, %s%s"):format(customer.request.name, customer.isWaiting and "waiting for room: click to invite"
 				or customer.isLead and "asked: click to invite"
 				or inGroup and "in your group" or "invited", matsText))
@@ -708,7 +708,7 @@ function Window:Refresh()
 			rate and (", %s an hour"):format(shop.Lines.Coins(rate)) or ""))
 		RefreshCast(self.cast)
 	else
-		pane.state:SetText(isOn and "Selling water and food" or "Off")
+		pane.state:SetText(isOn and "Selling food and water" or "Off")
 		Paint(pane.state, isOn and "good" or "dim")
 		pane.caption:SetText(#orders == 1 and "1 order" or ("%d orders"):format(#orders))
 		pane.today:SetText("")

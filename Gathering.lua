@@ -207,14 +207,14 @@ function ns.GatherRow(skill, node, maps)
 		local first = node.creatures[1].name
 		where = #node.creatures > 1 and ("%s and %d more"):format(first, #node.creatures - 1) or first
 	elseif node.sure then
-		where = ("No fish gets away from skill %d"):format(node.sure)
+		where = ("No fish gets away with skill %d"):format(node.sure)
 	elseif not maps then -- where it is, without the skill: said below
 		where = row.sub:gsub("^Needs skill %d+, ", "")
 	end
 	if node.isUnknown then
-		row.sub = ("Skill not recorded. %s"):format(where or "")
+		row.sub = where and where ~= "" and ("Skill not recorded. %s"):format(where) or "Skill not recorded"
 	elseif node.need and node.need > level then
-		row.sub = ("Needs %d. %s"):format(low, where or "")
+		row.sub = where and where ~= "" and ("Needs %d. %s"):format(low, where) or ("Needs %d"):format(low)
 		row.dim = true
 	else
 		row.sub = where

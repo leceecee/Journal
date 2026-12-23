@@ -127,7 +127,7 @@ function ns.ShowDeaths()
 	local total = math.max(#deaths, JournalCharDB.deathCount or 0)
 	local countTip = { ("The first one kept here: %s."):format(ns.Date("%d %B %Y", deaths[1].time)) }
 	if total > #deaths then
-		table.insert(countTip, ("The oldest %d are no longer kept here."):format(total - #deaths))
+		table.insert(countTip, total - #deaths == 1 and "The oldest is no longer kept here." or ("The oldest %d are no longer kept here."):format(total - #deaths))
 	end
 	local tiles = {
 		{ texture = "Interface\\Icons\\Ability_Rogue_FeignDeath", value = tostring(total), label = "deaths in all", tip = countTip },

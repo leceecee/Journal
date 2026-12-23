@@ -142,7 +142,7 @@ local function warnRunes()
   learnRunes(runes)
   local profile = ns.db.profile
   if not profile.runesFree and runes < profile.runeWarn and not (runes == 0 and Portals:RunesFree()) then
-    ns.Notify(string.format(L["Only %d Rune of Portals left."], runes), "bad", RUNE_NOTICE_SECONDS)
+    ns.Notify(runes == 1 and L["Only 1 Rune of Portals left."] or string.format(L["Only %d Runes of Portals left."], runes), "bad", RUNE_NOTICE_SECONDS)
   end
   ns.Changed()
 end

@@ -168,7 +168,7 @@ local function Row(found, level)
 	local color = isKnown and ns.ColorText(recipe, ns.SkillLevel(recipe.skill))
 	row.sub = isKnown and (color and color:match("^[^:]+") or "You know this") or ns.WayText(found.way, found.mapID)
 	if not isKnown and recipe.learn > level and not recipe.isLearnUnsure then
-		row.sub = ("Needs %d. %s"):format(recipe.learn, row.sub)
+		row.sub = row.sub and row.sub ~= "" and ("Needs %d. %s"):format(recipe.learn, row.sub) or ("Needs %d"):format(recipe.learn)
 		row.dim = true
 	end
 	row.selected = recipe == open

@@ -28,12 +28,13 @@ local function Ago(when)
 	elseif seconds < DAY then
 		return ("%d h ago"):format(math.floor(seconds / 3600))
 	end
-	return ("%d days ago"):format(math.floor(seconds / DAY))
+	local days = math.floor(seconds / DAY)
+	return days == 1 and "1 day ago" or ("%d days ago"):format(days)
 end
 
 local function OfferText(service)
 	if service.key == "portals" then
-		return ("%d portals"):format(service.count)
+		return service.count == 1 and "1 portal" or ("%d portals"):format(service.count)
 	elseif service.key == "supplies" then
 		local parts = {}
 		if service.water > 0 then
@@ -44,7 +45,7 @@ local function OfferText(service)
 		end
 		return table.concat(parts, ", "):gsub("^%l", string.upper)
 	end
-	return ("%d recipes you know"):format(service.count)
+	return service.count == 1 and "1 recipe you know" or ("%d recipes you know"):format(service.count)
 end
 
 -- Whether a counted request can be done now: a recipe learned since, a portal, water of that level.
@@ -256,7 +257,7 @@ function LimitRow(key)
 	local value = key and own or all
 	local text = value and tostring(value) or "No limit"
 	local sub = not key and "For all your services together: while this many are in your group, nobody else is invited"
-		or isLocked and "One at a time for all your services: change that on the Services page"
+		or isLocked and "One at a time for all your services: change that on the Services tab"
 		or all and ("Up to %d, the limit for all your services"):format(all)
 		or "Only while fewer customers than this are in your group"
 	return {
@@ -290,7 +291,7 @@ end
 local INVITES = {
 	{ kind = "whisper", name = "Invite people who whisper you", own = "Whispers for something you can make: invited at once",
 		all = { [true] = "As for every service: on", [false] = "As for every service: off" } },
-	{ kind = "chat", name = "Invite people asking in chat", own = "Trade, General, say and yell, anywhere in town: invited at once",
+	{ kind = "chat", name = "Invite people asking in chat right away", own = "Trade, General, say and yell, anywhere in town: invited at once",
 		all = { [true] = "As for every service: only people near you. Click for Trade too", [false] = "As for every service: off. Click to turn it on, Trade too" } },
 }
 
@@ -311,7 +312,7 @@ local function InviteRow(service, invite)
 		onEnter = function(row)
 			GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 			GameTooltip:SetText(invite.name)
-			GameTooltip:AddLine(invite.own .. ", for " .. service.name .. " alone. Off: they wait in the Shop Window for your click.", 1, 1, 1, true)
+			GameTooltip:AddLine(invite.own .. ", for " .. service.name .. " alone. Off: they wait in the shop window for your click.", 1, 1, 1, true)
 			GameTooltip:AddLine("Unasked invites can get you reported. Click to turn it " .. ((isOwn and isOn) and "off." or "on."), 0.6, 0.8, 1, true)
 			GameTooltip:Show()
 		end,
@@ -344,8 +345,8 @@ function CraftShop(entries, service)
 		onEnter = function(row)
 			GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 			GameTooltip:SetText("Price with your materials")
-			GameTooltip:AddLine("Shown beside each customer in the Shop Window, for when they ask you to supply the materials. Prices come from your Auctionator scans, or Goldwright's market values.", 1, 1, 1, true)
-			GameTooltip:AddLine("Click to change it.", 0.6, 0.8, 1, true)
+			GameTooltip:AddLine("Shown beside each customer in the shop window, for when they ask you to supply the materials. Prices come from your Auctionator scans, or Goldwright's market values.", 1, 1, 1, true)
+			GameTooltip:AddLine("Click to change it", 0.6, 0.8, 1, true)
 			GameTooltip:Show()
 		end,
 	})
@@ -359,7 +360,7 @@ local function ServicePage(service)
 		local here = ns.ServiceHere()
 		Add(entries, {
 			texture = 134419, -- Rune of Portals
-			name = isFree and "Your portals cost no rune" or ("%d Rune of Portals"):format(runes),
+			name = isFree and "Your portals cost no rune" or runes == 1 and "1 Rune of Portals" or ("%d Runes of Portals"):format(runes),
 			sub = isFree and "Journal saw a portal leave your runes alone" or runes == 0 and "Nobody is invited for a portal until you have one"
 				or runes < warn and "Running low" or "One for each portal",
 			right = not isFree and runes < warn and "|cffa01010Low|r" or nil,
@@ -374,8 +375,8 @@ local function ServicePage(service)
 	end
 	Add(entries, {
 		texture = "Interface\\GossipFrame\\VendorGossipIcon", -- the game's own merchant sign
-		name = "Shop Window",
-		sub = "Who asked, and a button for what they want. Open shop or Close shop there",
+		name = "Shop window",
+		sub = "Who asked, and a button for what they want. Open shop or Close shop there.",
 		right = isOn and ON_COLOR .. "Open|r" or OFF_COLOR .. "Closed|r",
 		onClick = function()
 			ns.ToggleServicePane(service.key)

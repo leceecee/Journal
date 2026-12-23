@@ -158,7 +158,7 @@ function Lines.Caption(waiting)
 	if ns.Portals:Any() and not ns.db.profile.runesFree then
 		local runes = ns.RuneCount()
 		if runes > 0 or not ns.Portals:RunesFree() then
-			local text = string.format(L["%d runes"], runes)
+			local text = runes == 1 and L["1 rune"] or string.format(L["%d runes"], runes)
 			parts[#parts + 1] = runes < ns.db.profile.runeWarn and ("|cffff5a4c%s|r"):format(text) or text
 		end
 	end
@@ -221,7 +221,7 @@ function Lines.AdState()
 	local wait = ns.Ads:ReadyIn()
 	local open = ns.Session:IsOpen()
 	if wait > 0 then
-		return string.format(L["Ad in %ds"], wait), string.format(L["Next ad in %ds"], wait), "dim"
+		return string.format(L["Advert in %d s"], wait), string.format(L["Next advert in %d s"], wait), "dim"
 	end
 	if open and ns.Portals:Paused() then
 		return L["Ads paused"], L["Ads wait until the portal closes"], "dim"

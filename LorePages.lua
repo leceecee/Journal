@@ -654,7 +654,7 @@ local function AddArea(entries, mapID)
 	AddQuestList(entries, "Quests to pick up for " .. name, "ready" .. mapID, ready, MAX_NEAR)
 	if #active + #ready == 0 then
 		Add(entries, { heading = "Quests in " .. name })
-		Add(entries, { text = waiting > 0 and ("Nothing right now. %d open up later."):format(waiting) or "You have done everything here.", faded = true })
+		Add(entries, { text = waiting > 0 and (waiting == 1 and "Nothing right now. 1 opens up later." or ("Nothing right now. %d open up later."):format(waiting)) or "You have done everything here.", faded = true })
 	end
 	local zone = ns.ZoneByName(name)
 	if zone then
@@ -1464,7 +1464,7 @@ function ns.BossPage(dungeon, index)
 	local _, needed, neededDrops = ns.QuestsWith(creature)
 	AddQuestList(main, "Quests that need it killed", "creature" .. creature.id .. "needed", needed)
 	AddQuestList(main, "Quests that need what it drops", "creature" .. creature.id .. "drops", neededDrops)
-	Add(main, { icon = "communities-icon-searchmagnifyingglass", name = "Everything about it", sub = "Its full page under Look it up", onClick = function()
+	Add(main, { icon = "communities-icon-searchmagnifyingglass", name = "Everything about it", sub = "Its full page in Lookup", onClick = function()
 		ns.OpenLore("creature", creature.id)
 	end })
 	return main

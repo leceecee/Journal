@@ -189,7 +189,7 @@ local function ShowPinTooltip(pin)
 		end
 	end
 	if #quests > MAX_TOOLTIP_QUESTS then
-		GameTooltip:AddLine(("%d more quests here"):format(#quests - MAX_TOOLTIP_QUESTS))
+		GameTooltip:AddLine(#quests - MAX_TOOLTIP_QUESTS == 1 and "1 more quest here" or ("%d more quests here"):format(#quests - MAX_TOOLTIP_QUESTS))
 	end
 	GameTooltip:Show()
 end

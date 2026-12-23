@@ -300,7 +300,7 @@ ns.ITEM_GROUPS = {
 	{ status = "active", title = "Needed for current quests", link = "for" },
 	{ status = "starter", title = "Starts a new quest", link = "starts" },
 	{ status = "upcoming", title = "For quests you have not finished", link = "for" },
-	{ status = "leftover", title = "Left over from completed quests", link = "from" },
+	{ status = "leftover", title = "Left over from finished quests", link = "from" },
 	{ status = "unknown", title = "No matching quest (check before deleting)", link = "for" },
 }
 

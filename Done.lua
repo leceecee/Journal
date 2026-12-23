@@ -230,7 +230,7 @@ function ns.ShowDone(search)
 	elseif chosen then
 		flows[2]:Fill(RightPage(chosen), "done " .. chosen.key)
 	else
-		flows[2]:Fill({ { title = "Done" }, { text = "No completed quests yet.", faded = true } }, "done")
+		flows[2]:Fill({ { title = "Done" }, { text = "No finished quests yet.", faded = true } }, "done")
 	end
 end
 

@@ -142,10 +142,10 @@ function ns.PriceLines(itemID)
 		table.insert(lines, ("Market value: %s"):format(ns.Money(info.market)))
 	end
 	if info.average then
-		table.insert(lines, ("30 day average: %s"):format(ns.Money(info.average)))
+		table.insert(lines, ("30-day average: %s"):format(ns.Money(info.average)))
 	end
 	if info.soldPerDay then
-		table.insert(lines, info.soldPerDay < 1 and "Less than one sells each day" or ("About %s sell each day on your kind of realm"):format(BreakUpLargeNumbers(math.floor(info.soldPerDay + 0.5))))
+		table.insert(lines, info.soldPerDay < 1 and "Less than one sells each day" or math.floor(info.soldPerDay + 0.5) == 1 and "About 1 sells each day on your kind of realm" or ("About %s sell each day on your kind of realm"):format(BreakUpLargeNumbers(math.floor(info.soldPerDay + 0.5))))
 	end
 	if info.vendor > 0 then
 		table.insert(lines, ("Vendor: %s"):format(ns.Money(info.vendor)))

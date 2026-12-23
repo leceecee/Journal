@@ -107,7 +107,7 @@ local function Switch(entries, entry)
 			Settings.Turn(entry, not Settings.IsOn(entry))
 			ns.RefreshServices()
 		end,
-		onEnter = Tooltip(entry.text, entry.hint, "Click to turn it " .. (isOn and "off." or "on.")),
+		onEnter = Tooltip(entry.text, entry.hint, "Click to turn it " .. (isOn and "off" or "on")),
 	})
 end
 
@@ -149,7 +149,7 @@ local function Field(entries, name, value, question, write, hint)
 				Changed()
 			end)
 		end,
-		onEnter = Tooltip(name, hint, "Click to change it."),
+		onEnter = Tooltip(name, hint, "Click to change it"),
 	})
 end
 
@@ -182,7 +182,7 @@ end
 local function KeyField(entries, name)
 	local profile, Settings = ns.Shop.db.profile, ns.Shop.Settings
 	Field(entries, name, profile.castKey ~= "" and profile.castKey or "None",
-		"Key that casts what is due next while a Shop Window is open (NONE for no key):", Settings.SetKey,
+		"Key that casts what is due next while a shop window is open (None for no key):", Settings.SetKey,
 		"Casts what is due next: a portal, a pickup, your mark")
 end
 
@@ -227,7 +227,7 @@ function ns.AddSupplyShop(entries, hasPortals)
 	end
 	local shop = ns.Shop
 	local Settings, profile = shop.Settings, shop.db.profile
-	Add(entries, { heading = "Selling water and food" })
+	Add(entries, { heading = "Selling food and water" })
 	Field(entries, "Price of a stack", MoneyText(profile.supplyPrice), "Price of a stack of food or water:",
 		Settings.SetSupplyPrice)
 	Switches(entries, Only(Settings.SUPPLIES, { "supplyFill" }))
@@ -278,7 +278,7 @@ function PAGES.whispers(entries)
 		offers[service.key] = true
 	end
 	Add(entries, { title = "Whispers" })
-	Add(entries, { text = "What customers of your portals, water and food read from you. Crafts never whisper: they only invite.", faded = true })
+	Add(entries, { text = "What customers of your portals, food and water read from you. Crafts never whisper: they only invite.", faded = true })
 	Add(entries, { heading = "How" })
 	Switch(entries, {
 		key = "sendWhispers", text = "Send whispers",
@@ -310,7 +310,7 @@ function PAGES.ads(entries)
 	local shop = ns.Shop
 	local Settings, profile, Ads = shop.Settings, shop.db.profile, shop.Ads
 	Add(entries, { title = "Adverts" })
-	Add(entries, { text = "An advert goes out only when you press Post ad in the Services window. It goes to the channels turned on here.", faded = true })
+	Add(entries, { text = "An advert goes out only when you press Post advert in the shop window. It goes to the channels turned on here.", faded = true })
 	Add(entries, { heading = "Your advert" })
 	Field(entries, "Text", Ads:Text(), "Your advert (empty: the usual one, with your portals and price):",
 		Settings.SetAdText)
@@ -431,14 +431,15 @@ function PAGES.earnings(entries, chosenDay)
 	if not ns.SellsShop() then -- the rest is the mage's record of portals and water
 		return
 	end
-	Add(entries, { heading = "Portals, water and food" })
+	Add(entries, { heading = "Portals, food and water" })
 	local rate = shop.Session:PerHour()
 	local water = 0
 	for _, day in pairs(days) do
 		water = water + ns.SplitMageDay(day, "supplies")
 	end
-	Add(entries, { text = ("%s in all: %s from %d portals%s%s."):format(Coins(stats.total), Coins(math.max(0, stats.total - water)), stats.count,
-		water > 0 and (", %s from water and food"):format(Coins(water)) or "",
+	Add(entries, { text = ("%s in all: %s from %d portal%s%s%s."):format(Coins(stats.total), Coins(math.max(0, stats.total - water)), stats.count,
+		stats.count == 1 and "" or "s",
+		water > 0 and (", %s from food and water"):format(Coins(water)) or "",
 		(stats.tips or 0) > 0 and (", %s of it tips"):format(Coins(stats.tips)) or ""), faded = true })
 	if rate then
 		Add(entries, { name = "This sitting", right = ("%s an hour"):format(Coins(rate)) })
@@ -540,7 +541,7 @@ end
 function PAGES.blocked(entries)
 	local shop = ns.Shop
 	Add(entries, { title = "Block list" })
-	Add(entries, { text = "Never invited or answered, for any of your services. Shift-click the cross beside a customer in a Shop Window to add one.", faded = true })
+	Add(entries, { text = "Never invited or answered, for any of your services. Shift-click the cross beside a customer in a shop window to add one.", faded = true })
 	local names = {}
 	for key, name in pairs(shop.db.global.blocked) do
 		table.insert(names, { key = key, name = name })
@@ -597,8 +598,8 @@ end
 
 local TITLES = {
 	customers = { "Finding customers", "Who is invited, and how your group is kept", "groupfinder-icon-friend" },
-	whispers = { "Whispers", "What customers of your portals and water read", "communities-icon-chat" },
-	ads = { "Adverts", "Only when you press Post ad, or Repeat is on", "communities-icon-notification" },
+	whispers = { "Whispers", "What customers of your portals, food and water read", "communities-icon-chat" },
+	ads = { "Adverts", "Only when you press Post advert, or Repeat is on", "communities-icon-notification" },
 	earnings = { "Earnings", "Every service: by month, by day and sale by sale", "Coin-Gold" },
 	requests = { "Requests heard", "Everyone who asked, and what came of it", "communities-icon-searchmagnifyingglass" },
 	blocked = { "Block list", "Players never invited, for any service", "common-icon-redx" },

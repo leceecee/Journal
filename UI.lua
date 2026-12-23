@@ -288,7 +288,7 @@ local function ShowExport()
 	if isCompleted then
 		completed = completed or ns.CollectCompleted() -- only the export uses it
 	end
-	exporter:SetTitle(isCompleted and "Export completed quests" or "Export report")
+	exporter:SetTitle(isCompleted and "Export finished quests" or "Export report")
 	local output
 	if format == "code" then
 		output = ns.ToCode(isCompleted and { v = 1, completed = completed } or data)
@@ -540,7 +540,7 @@ local function CreateChoices(parent)
 			button:SetText(text)
 			while label:GetStringWidth() > width - PAD and #text > 3 do
 				text = text:sub(1, -2)
-				button:SetText(text .. "..")
+				button:SetText(text .. "...")
 			end
 			button:SetSize(width, math.max(20, label:GetStringHeight() + 8))
 			button:ClearAllPoints()
