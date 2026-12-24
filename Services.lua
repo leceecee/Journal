@@ -42,6 +42,7 @@ local JOINED = {
 	{ "thunder bluff", "thunderbluff" }, { "under city", "undercity" }, { "storm wind", "stormwind" },
 	{ "iron forge", "ironforge" }, { "two hand", "2h" }, { "2 hand", "2h" }, { "two handed", "2h" }, { "2 handed", "2h" },
 	{ "spell power", "spellpower" }, { "healing power", "healingpower" }, { "icy chill", "icychill" },
+	{ "off hand", "offhand" }, -- not "hand", which is gloves
 }
 -- The short ways of writing a word of an enchant's name.
 local SHORT = {
@@ -55,11 +56,14 @@ for word, forms in pairs(SHORT) do
 end
 -- Other words players write for one in an enchant's name, counted only when the line names the slot:
 -- "fire on weapon" is Fiery Weapon, but "fire" alone is as likely Fire Resistance or Fire Power.
-local WITH_SLOT = { fiery = Set("fire") }
+local WITH_SLOT = { fiery = Set("fire"), icychill = Set("icy") }
+-- Other spellings of a word only one enchant has, counted always: "lifesteal" is Lifestealing.
+local ALSO = { lifestealing = Set("lifesteal"), demonslaying = Set("demonslayer") }
 local SLOTS = {
 	chest = Set("chest robe"), bracer = Set("bracer bracers wrist wrists bracelet"), boots = Set("boots boot feet"),
 	gloves = Set("gloves glove hands hand"), cloak = Set("cloak back cape"), shield = Set("shield"),
 	weapon = Set("weapon wep weap wpn 1h mh"), ["2h weapon"] = Set("2h 2hander staff"),
+	necklace = Set("necklace neck amulet"), ["off-hand"] = Set("offhand"),
 }
 
 -- A chat line as plain words: no colours or links, lower case, joined names. Returns the words, the
@@ -252,7 +256,7 @@ local enchants, products, productsByItem, enchantByID
 
 local function EnchantWords(effect)
 	local needs, tiers = {}, {}
-	for word in (" " .. effect:lower():gsub("[^%w]+", " ") .. " "):gsub(" spell power ", " spellpower "):gsub(" healing power ", " healingpower "):gsub(" icy chill ", " icychill "):gmatch("%S+") do
+	for word in (" " .. effect:lower():gsub("'", ""):gsub("[^%w]+", " ") .. " "):gsub(" spell power ", " spellpower "):gsub(" healing power ", " healingpower "):gsub(" icy chill ", " icychill "):gmatch("%S+") do
 		if TIERS[word] then
 			tiers[word] = true
 		else
@@ -314,6 +318,11 @@ local function HasWord(set, word)
 			end
 		end
 		return false
+	end
+	for other in pairs(ALSO[word] or {}) do
+		if set[other] then
+			return true
+		end
 	end
 	return set[word] or false
 end
@@ -388,9 +397,15 @@ local function EnchantIn(words, links)
 		end
 	end
 	local best, bestScore = nil, 0
+	local longest = 0 -- the most words of a name the line has whole, slot or no slot
 	for _, enchant in ipairs(enchants) do
 		local isSlotNamed = slots[enchant.slot] or (enchant.slot == "weapon" and slots["2h weapon"]) or false
 		local slotOK = isSlotNamed or (enchant.isUnique and not next(slots))
+		local hasName = true
+		for _, word in ipairs(enchant.needs) do
+			hasName = hasName and HasWord(set, word)
+		end
+		longest = hasName and math.max(longest, #enchant.needs) or longest
 		if slotOK then
 			local hasAll = true
 			for _, word in ipairs(enchant.needs) do
@@ -405,12 +420,19 @@ local function EnchantIn(words, links)
 			-- "+7 agi boots" names its amount: an enchant that gives another is not it
 			local otherAmount = amount and not byAmount and HasNumber(words)
 			if hasAll and (tiersMatch or byAmount) and not otherAmount then
-				local score = #enchant.needs + (byAmount and 2 or 0) + (tiersMatch and 1 or 0)
+				-- "2h agi": a one-hand weapon enchant fits a 2H too, but the 2H one is what was asked for
+				local isTwoHand = enchant.slot == "2h weapon" and slots["2h weapon"]
+				local score = #enchant.needs + (byAmount and 2 or 0) + (tiersMatch and 1 or 0) + (isTwoHand and 0.5 or 0)
 				if score > bestScore then
 					best, bestScore = enchant, score
 				end
 			end
 		end
+	end
+	-- "lf advanced mining": Mining needs no slot, but Advanced Mining fits the line better and needs
+	-- one, so it is not named yet
+	if best and not next(slots) and longest > #best.needs then
+		return nil
 	end
 	return best
 end
