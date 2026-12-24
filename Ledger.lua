@@ -266,7 +266,16 @@ local function QuestRow(item, quest, options)
 	elseif quest.state == "active" then
 		text = ns.MissingText(quest.id) or text
 	end
-	if item.isWholeLog and options.sort ~= "place" then
+	-- A holiday's quest says so, whatever heading the game files it under, and in your log when the
+	-- holiday is back: "Seasonal - Ready to hand in - from 4 January". One to pick up says it in its state.
+	local isSeasonal = type((ns.QUEST_MAP[quest.id] or {}).event) == "string"
+	if isSeasonal and (quest.status == "finished" or quest.state == "active") then
+		local back = ns.EventBack(quest.id)
+		text = back and (text .. " - " .. back) or text
+	end
+	if isSeasonal and item.name ~= "Seasonal" then
+		text = "Seasonal - " .. text
+	elseif item.isWholeLog and options.sort ~= "place" then
 		text = quest.place .. " - " .. text
 	end
 	if quest.state == "ready" or quest.state == "later" then

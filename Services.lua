@@ -53,6 +53,9 @@ local SHORT_WORDS = {}
 for word, forms in pairs(SHORT) do
 	SHORT_WORDS[word] = Set(forms)
 end
+-- Other words players write for one in an enchant's name, counted only when the line names the slot:
+-- "fire on weapon" is Fiery Weapon, but "fire" alone is as likely Fire Resistance or Fire Power.
+local WITH_SLOT = { fiery = Set("fire") }
 local SLOTS = {
 	chest = Set("chest robe"), bracer = Set("bracer bracers wrist wrists bracelet"), boots = Set("boots boot feet"),
 	gloves = Set("gloves glove hands hand"), cloak = Set("cloak back cape"), shield = Set("shield"),
@@ -269,6 +272,14 @@ local function BuildRecipes()
 			slot = slot and slot:lower()
 			if slot and SLOTS[slot] then
 				local needs, tiers = EnchantWords(effect)
+				-- "Fiery Weapon" on a weapon: the slot's own word is the slot, not the effect, so "fiery" alone names it.
+				local own = {}
+				for _, word in ipairs(needs) do
+					if not (SLOTS[slot][word] or word == slot) then
+						table.insert(own, word)
+					end
+				end
+				needs = #own > 0 and own or needs
 				local enchant = { recipe = recipe, slot = slot, needs = needs, tiers = tiers, effect = table.concat(needs, " ") }
 				table.insert(enchants, enchant)
 				enchantByID[id] = enchant
@@ -305,6 +316,19 @@ local function HasWord(set, word)
 		return false
 	end
 	return set[word] or false
+end
+
+-- HasWord, or one of the other words for it, when the line names the slot.
+local function HasWordForSlot(set, word, isSlotNamed)
+	if HasWord(set, word) then
+		return true
+	end
+	for other in pairs(isSlotNamed and WITH_SLOT[word] or {}) do
+		if set[other] then
+			return true
+		end
+	end
+	return false
 end
 
 -- "+7 agi boots": the amount an enchant gives, from its own description in the game.
@@ -365,11 +389,12 @@ local function EnchantIn(words, links)
 	end
 	local best, bestScore = nil, 0
 	for _, enchant in ipairs(enchants) do
-		local slotOK = slots[enchant.slot] or (enchant.slot == "weapon" and slots["2h weapon"]) or (enchant.isUnique and not next(slots))
+		local isSlotNamed = slots[enchant.slot] or (enchant.slot == "weapon" and slots["2h weapon"]) or false
+		local slotOK = isSlotNamed or (enchant.isUnique and not next(slots))
 		if slotOK then
 			local hasAll = true
 			for _, word in ipairs(enchant.needs) do
-				hasAll = hasAll and HasWord(set, word)
+				hasAll = hasAll and HasWordForSlot(set, word, isSlotNamed)
 			end
 			local tiersMatch = true
 			for tier in pairs(TIERS) do

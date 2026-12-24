@@ -117,7 +117,9 @@ local function FindState(questID)
 	elseif quest.standing and Standing(quest.standing[1]) < quest.standing[2] then
 		return "later", "Needs more reputation with " .. (FactionName(quest.standing[1]) or "a faction")
 	elseif quest.event and not (type(quest.event) == "string" and ns.HolidayToday(quest.event)) then
-		return "later", type(quest.event) == "string" and "Only during " .. quest.event or "World event only"
+		local back = type(quest.event) == "string" and ns.HolidayNext(quest.event) -- "Only during Darkmoon Faire, from 4 January"
+		return "later", type(quest.event) == "string" and "Only during " .. quest.event .. (back and ", from " .. ns.Date("%d %B", back) or "")
+			or "World event only"
 	end
 	return "ready"
 end
@@ -161,6 +163,9 @@ end
 
 -- When the holiday next starts, from the game's holiday table: a time(), or nil when the table has no later date.
 function ns.HolidayNext(name)
+	if not C_DateAndTime then
+		return nil
+	end
 	local ok, now = pcall(C_DateAndTime.GetCurrentCalendarTime)
 	if not (ok and now and ns.HOLIDAY_DATES and ns.HOLIDAY_DATES[name]) then
 		return nil
@@ -176,6 +181,17 @@ function ns.HolidayNext(name)
 		end
 	end
 	return soonest
+end
+
+-- "from 4 January": when the holiday of a quest is back, while it is not on. Nil when it is on, the quest
+-- has no holiday, or the game's holiday table has no later date.
+function ns.EventBack(questID)
+	local event = (ns.QUEST_MAP[questID] or {}).event
+	if type(event) ~= "string" or ns.HolidayToday(event) then
+		return nil
+	end
+	local back = ns.HolidayNext(event)
+	return back and "from " .. ns.Date("%d %B", back) or nil
 end
 
 -- For a quest whose event is not on now: "Darkmoon Faire from 4 January" (the next date in the game's
