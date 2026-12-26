@@ -628,7 +628,7 @@ local function AddTravels(entries, limit)
 		listed[place.name] = true
 		if index <= limit then
 			local item = place.item
-			local ready = item and item.kind == "zones" and ns.Progress(item).near or 0
+			local ready = item and item.kind == "zones" and ns.OpenCount(item) or 0 -- counted like the zone's page
 			local entry = item and ns.ItemEntry(item) or { name = place.name, icon = "poi-town" }
 			local count = recipes[place.name]
 			entry.sub = TravelText(place.finished, place.active, ready)
