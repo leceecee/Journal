@@ -160,6 +160,18 @@ function ns.OpenCount(item)
 	return count.ready, count.active, count.easy
 end
 
+-- The quests a zone's page lists under "Ready to pick up", by the same rules OpenCount counts them.
+function ns.ReadyQuestIDs(item)
+	local ready = {}
+	for _, questID in ipairs(QuestIDs(item)) do
+		local info = ns.QUEST_INFO[questID]
+		if ns.QuestState(questID) == "ready" and ReadyKind(item, questID, info and info[2]) == "ready" then
+			table.insert(ready, questID)
+		end
+	end
+	return ready
+end
+
 local function StatusKey(questID, state)
 	if state == "active" and C_QuestLog.IsComplete(questID) then
 		return "finished"

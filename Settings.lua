@@ -62,6 +62,7 @@ local DEFAULTS = {
 	escapeCloses = true,
 	minimapButton = true, -- a button on the edge of the minimap
 	worldMapPursuits = true, -- your pursuits and marks on the game's world map
+	questTracker = false, -- Journal's own tracker in place of the game's objective tracker
 	journalOpensQuests = true, -- a quest the game would open (the tracker, the map) opens in the book
 	journalOpensItems = true, -- an item linked in chat opens in the book, when it has its page
 	keyOpensJournal = true, -- the quest log key (L) opens the book
@@ -194,6 +195,11 @@ local ON_CHANGE = {
 			JournalCharDB.bookPosition = nil
 		end
 	end,
+	questTracker = function(value)
+		if ns.ApplyTracker then
+			ns.ApplyTracker(value)
+		end
+	end,
 	questTags = function()
 		if ns.RefreshBook then
 			ns.RefreshBook()
@@ -262,6 +268,7 @@ local function CreatePage()
 	AddCheckbox("keyOpensJournal", "Quest log key opens Journal", "The key you open the game's quest log with (L) opens the book instead. Your key bindings stay as they are: the game's own quest log is a row on Today.")
 	AddCheckbox("journalOpensQuests", "Journal opens quests", "Clicking a quest on the objective tracker, or anywhere the game would open its own quest page, opens it in the book instead. In a fight the game's page opens as usual.")
 	AddCheckbox("journalOpensItems", "Journal opens items", "Clicking an item linked in chat opens its page in the book. An item Journal does not know opens the game's small window, as before. Shift- and Ctrl-click stay the game's, and so does any click in a fight.")
+	AddCheckbox("questTracker", "Journal's quest tracker", "Journal's own tracker takes the place of the game's objective tracker: the quests you track, with their objectives and quest items, and the quests you marked to pick up. Folded under it, the nearest quests you can take in your zone. Off, the game's tracker shows as before.")
 	AddCheckbox("worldMapPursuits", "Pursuits on the world map", "The game's world map shows where your pursued quests are picked up, with the quests of pursued chains, dungeons and zones, a pursued dungeon's entrance and your marks.")
 	AddCheckbox("minimapButton", "Minimap button", "A button on the edge of the minimap: click to open or close the book, right-click for these settings. Drag it to move it.")
 

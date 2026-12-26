@@ -18,6 +18,18 @@ local function Days()
 	return JournalCharDB.days
 end
 
+-- Whether the diary saw this character hand the quest in, on any day it kept.
+function ns.EverHandedIn(questID)
+	for _, day in pairs(Days()) do
+		for _, id in ipairs(day.quests or {}) do
+			if id == questID then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- The purse at the end of the latest day before this one, or nil.
 local function LastPurse(days, key)
 	local latest

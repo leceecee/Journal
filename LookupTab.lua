@@ -27,6 +27,7 @@ local panel
 local kind, sort, isReversed, search = "all", "best", false, ""
 local craft -- the open profession when browsing recipes
 local class, subclass, onlyUsable = "any", "any", false -- which items to list, by the game's item classes
+local zone -- the zone chosen in the zone menu: { mapID, name }; nil for all zones
 local isReading = false -- shows the open entry instead of the list; only matters for a normal book
 local origin -- the view that led to the open entry
 local open -- the entry on the right page
@@ -176,6 +177,102 @@ local function Sorted(entries)
 	return list
 end
 
+-- The zone menu: what is found in one zone. Creatures and nodes there; items they drop, sell or give
+-- by skinning or pockets; recipes taught there or whose recipe item comes from there.
+
+local inZone = {} -- [mapID] = { creature = set, object = set, item = set }
+
+local function ZoneSets(mapID)
+	local sets = inZone[mapID]
+	if sets then
+		return sets
+	end
+	sets = { creature = {}, object = {}, item = {} }
+	for _, wanted in ipairs({ "creature", "object" }) do
+		for _, id in ipairs(ns.LoreOnMap(wanted, mapID)) do
+			local entry = ns.Lore(wanted, id)
+			if entry then
+				sets[wanted][entry.id] = true
+				local lists = { ns.Drops(entry) }
+				if wanted == "creature" then
+					table.insert(lists, ns.Sells(entry.id))
+					table.insert(lists, ns.SkinsOf(entry.id))
+					table.insert(lists, ns.PocketsOf(entry.id))
+				end
+				for _, list in ipairs(lists) do
+					for _, found in ipairs(list) do
+						sets.item[found[1]] = true
+					end
+				end
+			end
+		end
+	end
+	inZone[mapID] = sets
+	return sets
+end
+
+local function IsInZone(entry)
+	if not zone then
+		return true
+	end
+	local sets = ZoneSets(zone.mapID)
+	if entry.kind == "recipe" then
+		for _, trainer in ipairs(entry.trainers or {}) do
+			if sets.creature[trainer[1]] then
+				return true
+			end
+		end
+		for _, itemID in ipairs(entry.items or {}) do
+			if sets.item[itemID] then
+				return true
+			end
+		end
+		return false
+	elseif entry.kind == "faction" then
+		return true
+	end
+	return sets[entry.kind] ~= nil and sets[entry.kind][entry.id] == true
+end
+
+local function InZone(entries)
+	if not zone then
+		return entries
+	end
+	local found = {}
+	for _, entry in ipairs(entries) do
+		if IsInZone(entry) then
+			table.insert(found, entry)
+		end
+	end
+	return found
+end
+
+local function ZoneMenu(root)
+	local function Radio(menu, text, chosen)
+		menu:CreateRadio(text, function()
+			return (zone and zone.mapID) == (chosen and chosen.mapID)
+		end, function()
+			zone = chosen
+			Show()
+		end)
+	end
+	root:CreateTitle("Show what is found in")
+	Radio(root, "All zones", nil)
+	local here = C_Map.GetBestMapForUnit("player")
+	if here then
+		Radio(root, "Your zone: " .. ns.MapName(here), { mapID = here, name = ns.MapName(here) })
+	end
+	root:CreateDivider()
+	for _, continent in ipairs(ns.Continents()) do
+		if continent.zones[1] then
+			local menu = root:CreateButton(continent.name)
+			for _, child in ipairs(continent.zones) do
+				Radio(menu, child.name, { mapID = child.mapID, name = child.name })
+			end
+		end
+	end
+end
+
 -- Results
 
 local function Row(entry)
@@ -309,7 +406,7 @@ local function AddSearch(rows)
 	local text, groups = search, {}
 	for index, option in ipairs(KINDS) do
 		if option.key ~= "all" and (kind == "all" or kind == option.key) then
-			local group = { option = option, found = Find(option.key, search), best = math.huge, index = index }
+			local group = { option = option, found = InZone(Find(option.key, search)), best = math.huge, index = index }
 			for _, entry in ipairs(group.found) do
 				group.best = math.min(group.best, Match(entry))
 			end
@@ -352,10 +449,10 @@ local function AddSearch(rows)
 				end,
 			})
 		end
-		local none = "Nothing by that name."
+		local none = zone and ("Nothing by that name in %s."):format(zone.name) or "Nothing by that name."
 		for _, option in ipairs(KINDS) do
 			if option.key == kind and kind ~= "all" then
-				none = ("No %s by that name."):format(option.heading:lower())
+				none = ("No %s by that name%s."):format(option.heading:lower(), zone and " in " .. zone.name or "")
 			end
 		end
 		table.insert(rows, { text = none, faded = true })
@@ -365,7 +462,7 @@ end
 -- Without a search
 
 local function AddAround(rows, wanted, limit, filter)
-	local mapID = C_Map.GetBestMapForUnit("player")
+	local mapID = zone and zone.mapID or C_Map.GetBestMapForUnit("player")
 	local found = {}
 	for _, entry in ipairs(mapID and Load(wanted, ns.LoreOnMap(wanted, mapID)) or {}) do
 		if filter(entry) then
@@ -426,7 +523,7 @@ local function AddCraft(rows)
 	local found = {}
 	for id in pairs(ns.RECIPES) do
 		local recipe = ns.Lore("recipe", id)
-		if recipe.skill == craft then
+		if recipe.skill == craft and IsInZone(recipe) then
 			table.insert(found, recipe)
 		end
 	end
@@ -451,7 +548,7 @@ function BROWSE.all(rows)
 		end
 	end
 	if #rows == 0 then -- no rares, nothing to gather here, nothing read yet
-		local mapID = C_Map.GetBestMapForUnit("player")
+		local mapID = zone and zone.mapID or C_Map.GetBestMapForUnit("player")
 		table.insert(rows, { text = ("Nothing of note is known in %s."):format(mapID and ns.MapName(mapID) or "this place"), faded = true })
 	end
 end
@@ -476,7 +573,7 @@ function BROWSE.item(rows)
 	for itemID in pairs(ns.ITEMS) do
 		if ClassOf(itemID) == class then
 			local item = ns.Lore("item", itemID)
-			if IsListed(item) then
+			if IsListed(item) and IsInZone(item) then
 				table.insert(items, item)
 			end
 		end
@@ -562,11 +659,13 @@ local function ShowResults()
 		end
 		Show()
 	end, isReversed)
-	panel.results:Fill(rows, table.concat({ kind, sort, tostring(isReversed), search, tostring(craft), tostring(class), tostring(subclass), tostring(onlyUsable) }, "/"))
+	panel.zoneMenu:SetShown(kind ~= "faction")
+	panel.zoneMenu:OverrideText(zone and zone.name or "All zones")
+	panel.results:Fill(rows, table.concat({ kind, sort, tostring(isReversed), search, tostring(craft), tostring(class), tostring(subclass), tostring(onlyUsable), tostring(zone and zone.mapID) }, "/"))
 	-- The search is the book's own box in the top right, its hint saying what the chosen kind searches;
 	-- this row holds the menus in use.
 	local menus = {}
-	for _, menu in ipairs({ panel.classes, panel.subclasses, panel.sorts }) do
+	for _, menu in ipairs({ panel.zoneMenu, panel.classes, panel.subclasses, panel.sorts }) do
 		table.insert(menus, menu:IsShown() and menu or nil)
 	end
 	local width = panel.controls:GetWidth()
@@ -761,7 +860,7 @@ function Layout()
 	panel.kinds:SetHeight(20)
 	ui.PlaceColumn(panel.controls, "left", 1, count, ui.VIEWS_HEIGHT)
 	panel.controls:SetHeight(24)
-	for _, menu in ipairs({ panel.sorts, panel.classes, panel.subclasses }) do
+	for _, menu in ipairs({ panel.sorts, panel.classes, panel.subclasses, panel.zoneMenu }) do
 		menu:SetSize(math.floor((width - 12) / 3), 24)
 	end
 	panel.results:Place("left", 1, count, ui.VIEWS_HEIGHT + 34)
@@ -790,6 +889,14 @@ function ns.CreateLookup(body)
 		end
 	end)
 	panel.classes, panel.subclasses = ui.CreateMenu(panel), ui.CreateMenu(panel)
+	-- The zone menu, as on Quests > My log: every zone of every continent.
+	panel.zoneMenu = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	if panel.zoneMenu.Text then
+		panel.zoneMenu.Text:SetFontObject(ns.Font("GameFontHighlightSmall"))
+	end
+	panel.zoneMenu:SetupMenu(function(_, root)
+		ZoneMenu(root)
+	end)
 	panel.usable = ui.AddCheck(panel, "I have the level for it", function(isChecked)
 		onlyUsable = isChecked
 		Show()
