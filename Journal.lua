@@ -151,7 +151,7 @@ local function AddFinished(entries, quests)
 		local place = ns.FinishPlaces(quest.id)[1]
 		local where = place and place.map and ns.MapName(place.map)
 		Add(entries, {
-			icon = "QuestTurnin",
+			icon = ns.QuestAtlas(quest.id, true),
 			name = ns.QuestName(quest.id, quest.level, quest.title),
 			isElite = select(2, ns.QuestName(quest.id, quest.level, quest.title)),
 			levelColor = ns.QuestLevelInk(quest.id, quest.level),
@@ -191,7 +191,7 @@ local function AddUnfinished(entries, quests)
 	for _, quest in ipairs(unfinished) do
 		local missing = ns.MissingText(quest.id)
 		Add(entries, {
-			icon = "QuestTurnin",
+			icon = ns.QuestAtlas(quest.id, true),
 			gray = true,
 			name = ns.QuestName(quest.id, quest.level, quest.title),
 			isElite = select(2, ns.QuestName(quest.id, quest.level, quest.title)),

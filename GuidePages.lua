@@ -22,15 +22,53 @@ end
 
 -- Quests
 
+-- The game's own quest marks: blue for a quest that can be done again, as on the game's map.
+function ns.QuestAtlas(questID, isHandIn)
+	local info = ns.QUEST_INFO[questID]
+	if info and info[6] then
+		return isHandIn and "QuestRepeatableTurnin" or "QuestDaily"
+	end
+	return isHandIn and "QuestTurnin" or "QuestNormal"
+end
+
+-- A quest for later that needs a standing you do not have: its grey mark is green, so it stands out
+-- among the quests that wait only for a level or another quest. Not the green of a row that raises
+-- the standing you watch.
+function ns.NeedsStanding(questID)
+	return ns.QuestState(questID) == "later" and ns.StandingGap(questID) ~= nil
+end
+
+-- Tints a greyed quest mark green when its quest needs a standing; back to its own colour when not.
+-- Locked as the grey ones are: the game's green, softened, and as faint as the grey marks on the
+-- game's map, so it never outshines a quest you can take. alpha: the mark's own when not green.
+-- isLocked: the mark is a quest's you cannot take yet. A repeatable one keeps its blue, as faint as
+-- the green, so a quest you can do again never passes for one you can do only once.
+local STANDING_ALPHA, SOFTEN = 0.75, 0.4
+local REPEATABLE = { QuestDaily = true, QuestRepeatableTurnin = true }
+function ns.TintForStanding(texture, isStanding, alpha, isLocked)
+	local green = GREEN_FONT_COLOR
+	if isLocked and not isStanding and REPEATABLE[texture:GetAtlas() or ""] then
+		texture:SetDesaturated(false)
+		texture:SetVertexColor(1, 1, 1)
+		texture:SetAlpha(STANDING_ALPHA)
+	elseif isStanding and green then
+		texture:SetVertexColor(green.r + (1 - green.r) * SOFTEN, green.g + (1 - green.g) * SOFTEN, green.b + (1 - green.b) * SOFTEN)
+		texture:SetAlpha(STANDING_ALPHA)
+	else
+		texture:SetVertexColor(1, 1, 1)
+		texture:SetAlpha(alpha or 1)
+	end
+end
+
 local function StateIcon(questID, state)
 	if state == "done" then
 		return "common-icon-checkmark", false
 	elseif state == "closed" then
 		return "questlog-questtypeicon-lock", false
 	elseif state == "active" then
-		return "QuestTurnin", not C_QuestLog.IsComplete(questID) -- gold when ready to hand in
+		return ns.QuestAtlas(questID, true), not C_QuestLog.IsComplete(questID) -- coloured when ready to hand in
 	end
-	return "QuestNormal", state ~= "ready"
+	return ns.QuestAtlas(questID), state ~= "ready"
 end
 
 local function StartText(questID)
@@ -224,6 +262,7 @@ function ns.QuestEntry(questID, state, note)
 		sub = text,
 		icon = icon,
 		gray = isGray,
+		needsStanding = state == "later" and ns.NeedsStanding(questID),
 		dim = state == "done" or state == "closed",
 		favored = state ~= "done" and state ~= "closed" and ns.WatchedRaise(questID) ~= nil,
 		onEnter = QuestTooltip,
@@ -411,6 +450,51 @@ local function AddServices(entries, mapID)
 					ns.ShowPlace({ title = SERVICE_NAMES.flight, name = nearest.name, icon = SERVICE_ICONS.flight, places = { { giver = nearest.name, map = nearest.map, x = nearest.x, y = nearest.y } } })
 				end,
 			})
+		end
+	end
+end
+
+-- The factions whose standing the zone's quests wait for: how far you are, how many quests wait, and
+-- what the faction gives, so you can tell whether winning it is worth it. Its row opens its page.
+local function AddFactions(entries, quests)
+	local byFaction, order = {}, {}
+	for _, questID in ipairs(quests or {}) do
+		local quest = ns.QUEST_MAP[questID]
+		if quest and quest.standing and ns.NeedsStanding(questID) then
+			local factionID, need = quest.standing[1], quest.standing[2]
+			local found = byFaction[factionID]
+			if not found then
+				found = { count = 0, need = need }
+				byFaction[factionID] = found
+				table.insert(order, factionID)
+			end
+			found.count, found.need = found.count + 1, math.min(found.need, need)
+		end
+	end
+	for index, factionID in ipairs(order) do
+		local lore = ns.Lore("faction", factionID)
+		if lore then
+			if index == 1 then
+				Add(entries, { heading = "Factions here" })
+			end
+			local found, known = byFaction[factionID], C_Reputation.GetFactionDataByID(factionID)
+			local points = known and known.currentStanding or 0
+			local now = known and known.reaction and ns.StandingName(known.reaction) or ns.StandingAt(points)
+			local parts = {
+				("%s, %s to %s"):format(now, BreakUpLargeNumbers(found.need - points), ns.StandingAt(found.need)),
+				found.count == 1 and "1 quest here waits for it" or ("%d quests here wait for it"):format(found.count),
+			}
+			local low, high
+			for _, reward in ipairs(lore.rewards) do
+				low, high = math.min(low or reward.standing, reward.standing), math.max(high or reward.standing, reward.standing)
+			end
+			if low then -- the data counts standings from 0: 4 is Friendly
+				table.insert(parts, low == high and "rewards at " .. ns.StandingName(low + 1)
+					or ("rewards from %s to %s"):format(ns.StandingName(low + 1), ns.StandingName(high + 1)))
+			end
+			local entry = ns.LoreEntry(lore)
+			entry.sub = table.concat(parts, " - ")
+			Add(entries, entry)
 		end
 	end
 end
@@ -610,6 +694,7 @@ function ns.ZoneEntries(name)
 		AddProgress(entries, zone)
 	end
 	AddServices(entries, mapID)
+	AddFactions(entries, zone and zone.quests)
 	AddDungeons(entries, mapID)
 	AddRecipes(entries, mapID)
 	AddGathering(entries, mapID)
@@ -704,6 +789,7 @@ function ns.ItemHeader(item, hasMap)
 	AddProgress(entries, item)
 	if item.kind == "zones" then
 		AddServices(entries, ns.MapByName(item.name)) -- where to land and rest, before the long quest lists
+		AddFactions(entries, item.quests) -- the standing its quests wait for, and what it gives
 	end
 	return entries
 end

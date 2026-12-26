@@ -180,7 +180,7 @@ function ns.QuestSpots(questID)
 			table.insert(spots, { key = #spots + 1, title = title, name = name or places[1].giver, icon = icon, places = places, mark = { kind = "quest", key = questID, stop = title } })
 		end
 	end
-	Add("Pick up", nil, "QuestNormal", ns.QuestPlaces(questID))
+	Add("Pick up", nil, ns.QuestAtlas(questID), ns.QuestPlaces(questID))
 	-- Several goals can send you after the same thing.
 	local goals, byName = {}, {}
 	for _, goal in ipairs(ns.QuestGoals(questID)) do
@@ -200,6 +200,6 @@ function ns.QuestSpots(questID)
 	for index, goal in ipairs(goals) do
 		Add(#goals == 1 and "Objective" or ("Goal " .. index), goal.name, "VignetteKill", goal.places)
 	end
-	Add("Hand in", nil, "QuestTurnin", ns.FinishPlaces(questID))
+	Add("Hand in", nil, ns.QuestAtlas(questID, true), ns.FinishPlaces(questID))
 	return spots
 end

@@ -6,7 +6,8 @@
 local _, ns = ...
 
 local MAX_TAB_WIDTH, MIN_TAB_WIDTH, TAB_GAP, TAB_PADDING = 190, 70, 3, 30
-local TAB_MARGINS = 130 -- space beside the tab strip, without the search box
+-- The tab strip: its first tab this far from the left; the arrow that slides it this far from the search box.
+local TAB_LEFT, ARROW_SIZE, ARROW_RIGHT = 76, 24, 56
 local CONTROLS_HEIGHT, ICON_SIZE, BACK_WIDTH = 34, 26, 92
 
 local TabItems
@@ -165,7 +166,8 @@ local function TabsFrom(items, first)
 	local used, count = 0, 0
 	while items[first + count] do
 		used = used + TabWidth(items[first + count]) + (count > 0 and TAB_GAP or 0)
-		if used > panel:GetWidth() - TAB_MARGINS - ns.ui.SEARCH_WIDTH then
+		-- up to the right arrow, and a gap before it: a tab never runs under it
+		if used > panel:GetWidth() - TAB_LEFT - ARROW_RIGHT - ns.ui.SEARCH_WIDTH - ARROW_SIZE - TAB_GAP then
 			break
 		end
 		count = count + 1
@@ -193,7 +195,7 @@ local function GetTab(index)
 		end)
 		button:HookScript("OnLeave", GameTooltip_Hide)
 		if index == 1 then
-			button:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 76, -56)
+			button:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", TAB_LEFT, -56)
 		else
 			button:SetPoint("LEFT", panel.Tabs[index - 1], "RIGHT", TAB_GAP, 0)
 		end
@@ -909,12 +911,12 @@ function ns.CreateWorkspace(body)
 			firstTab = firstTab + step
 			ShowTabs((TabItems()))
 		end)
-		button:SetSize(24, 24)
+		button:SetSize(ARROW_SIZE, ARROW_SIZE)
 		button:SetPoint(...)
 		return button
 	end
 	panel.tabsLeft = AddSlider("Prev", -1, "BOTTOMLEFT", body, "TOPLEFT", 50, -54)
-	panel.tabsRight = AddSlider("Next", 1, "BOTTOMRIGHT", body, "TOPRIGHT", -56 - ui.SEARCH_WIDTH, -54)
+	panel.tabsRight = AddSlider("Next", 1, "BOTTOMRIGHT", body, "TOPRIGHT", -ARROW_RIGHT - ui.SEARCH_WIDTH, -54)
 	ui.AddPager(panel, TurnPage)
 	panel.bossBack:SetPoint("LEFT", panel.sheet, "LEFT") -- on the arrows' row, at the page's left
 	panel.bossBack:SetPoint("TOP", panel.prev, "TOP", 0, -1)

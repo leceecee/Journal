@@ -389,22 +389,34 @@ function ns.LeadsTo(questID)
 end
 
 -- Every quest that starts, happens or finishes on a map.
+-- Read straight from the data: only the maps are wanted, so no places are made, sorted or named.
+-- The same maps as ns.QuestPlaces, ns.FinishPlaces and ns.QuestGoals give.
 function ns.QuestsOnMap(mapID)
 	if not questsByMap then
 		questsByMap = {}
-		for questID in pairs(ns.QUEST_MAP) do
+		for questID, quest in pairs(ns.QUEST_MAP) do
 			if ns.IsEligible(questID) then
-				local lists, seen = { ns.QuestPlaces(questID), ns.FinishPlaces(questID) }, {}
-				for _, goal in ipairs(ns.QuestGoals(questID)) do
-					table.insert(lists, goal.places)
-				end
-				for _, places in ipairs(lists) do
-					for _, place in ipairs(places) do
-						if not seen[place.map] then
-							seen[place.map] = true
-							questsByMap[place.map] = questsByMap[place.map] or {}
-							table.insert(questsByMap[place.map], questID)
+				local seen = {}
+				local function AddMaps(list, index)
+					local giver = list[index]
+					for offset = 2, #giver, 3 do
+						local map = giver[offset]
+						if not seen[map] then
+							seen[map] = true
+							questsByMap[map] = questsByMap[map] or {}
+							table.insert(questsByMap[map], questID)
 						end
+					end
+				end
+				for _, index in ipairs(quest.at or {}) do
+					AddMaps(ns.QUEST_STARTERS, index)
+				end
+				for _, index in ipairs(quest.to or quest.at or {}) do
+					AddMaps(ns.QUEST_STARTERS, index)
+				end
+				for _, goal in ipairs(quest.goals or {}) do
+					for position = 2, #goal do
+						AddMaps(ns.QUEST_TARGETS, goal[position])
 					end
 				end
 			end

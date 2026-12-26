@@ -1158,9 +1158,10 @@ function ns.FocusQuest(questID)
 	end
 end
 
-function ns.OpenMarks()
+-- mapID: the zone of the mark clicked on the game's map; else the first mark's.
+function ns.OpenMarks(mapID)
 	local first = ns.Marks()[1]
-	Focus(ns.INTEREST.marks, nil, first and first.places[1].map)
+	Focus(ns.INTEREST.marks, nil, mapID or (first and first.places[1].map))
 end
 
 -- item: a zone, dungeon or chain from the guide.

@@ -326,7 +326,7 @@ local function FillPins(view, entries, focusID)
 				group.isReady = group.isReady or entry.state ~= "later"
 				-- A quest you can take or hand in sets the icon over one for later.
 				if not group.atlas or (entry.state ~= "later" and not group.hasReadyIcon) then
-					group.atlas = entry.icon or "QuestNormal"
+					group.atlas = entry.icon or (type(entry.id) == "number" and ns.QuestAtlas(entry.id)) or "QuestNormal"
 					group.hasReadyIcon = entry.state ~= "later"
 				end
 				group.isFocus = group.isFocus or entry.id == focusID
@@ -376,6 +376,11 @@ local function FillPins(view, entries, focusID)
 		pin.isReady, pin.isFocus, pin.isMark = cluster.isReady, cluster.isFocus, cluster.isMark
 		pin.icon:SetAtlas(cluster.atlas)
 		pin.icon:SetDesaturated(not pin.isReady)
+		local isStanding = not pin.isReady and quests > 0 -- every quest here waits only for a standing: green
+		for _, entry in ipairs(cluster.entries) do
+			isStanding = isStanding and (entry.state == "spot" or (type(entry.id) == "number" and ns.NeedsStanding(entry.id)))
+		end
+		ns.TintForStanding(pin.icon, isStanding, nil, not pin.isReady)
 		-- The quest you opened glows; one for the faction you watch, faintly and green.
 		local isFavored = false
 		for _, entry in ipairs(cluster.entries) do

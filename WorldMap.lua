@@ -4,7 +4,6 @@
 local _, ns = ...
 
 local PIN_SIZE = 28
-local BOOK = "Interface\\Icons\\INV_Misc_Book_09" -- Journal's own icon
 local SHOWN_STATES = { ready = true, later = true } -- quests in the log are on the map already
 local MAX_TOOLTIP_LINES = 8
 
@@ -79,7 +78,9 @@ local function Wanted()
 	end
 	-- A page's own places (a quest's stops, an entrance): the chosen one is pinged.
 	for _, wanted in ipairs(shown and shown.spots or {}) do
-		for _, place in ipairs(wanted.places or {}) do
+		-- a stop you have passed goes, as a marked one does: the pick-up once the quest is in the log
+		local isPassed = wanted.mark and ns.IsStopPassed and ns.IsStopPassed(wanted.mark)
+		for _, place in ipairs(not isPassed and wanted.places or {}) do
 			local spot = Spot("shown/" .. place.map .. "/" .. place.x .. "/" .. place.y, place, function()
 				return { name = wanted.name, title = wanted.title ~= wanted.name and wanted.title or nil, icon = wanted.icon, shown = wanted }
 			end)
@@ -103,7 +104,7 @@ local function Wanted()
 				return a.id < b.id
 			end)
 			spot.isReady = quests[1].state == "ready"
-			spot.icon = "QuestNormal"
+			spot.icon = ns.QuestAtlas(quests[1].id) -- the first, one you can take now if any
 		end
 	end
 	return spots
@@ -139,13 +140,15 @@ local provider, pins, used = nil, {}, 0
 local function Removes(spot)
 	local list, seen = {}, {}
 	local function Add(thing, name)
-		local key = thing.mark and "mark" or (thing.kind .. "/" .. tostring(thing.key))
+		local key = thing.mark and "mark" or thing.shown and "shown" or (thing.kind .. "/" .. tostring(thing.key))
 		if not seen[key] then
 			seen[key] = true
 			table.insert(list, { thing = thing, name = name })
 		end
 	end
-	if spot.mark then
+	if spot.shown then
+		Add({ shown = spot.shown }, "this place")
+	elseif spot.mark then
 		Add({ mark = spot.mark }, "this mark")
 	elseif spot.item then
 		Add(spot.item, spot.item.name)
@@ -165,7 +168,13 @@ end
 local function Remove(spot)
 	for _, entry in ipairs(Removes(spot)) do
 		local thing = entry.thing
-		if thing.mark then
+		if thing.shown then
+			for index = #(shown and shown.spots or {}), 1, -1 do
+				if shown.spots[index] == thing.shown then
+					table.remove(shown.spots, index)
+				end
+			end
+		elseif thing.mark then
 			ns.ToggleMark({ mark = thing.mark.mark })
 		else
 			ns.Unpin(thing)
@@ -188,7 +197,7 @@ local function OpenInJournal(spot)
 	elseif spot.item then
 		ns.OpenItem(spot.item)
 	elseif spot.mark then
-		ns.OpenMarks()
+		ns.OpenMarks(spot.place and spot.place.map) -- on the zone of the mark clicked
 	end
 end
 
@@ -213,12 +222,10 @@ local function ShowTooltip(pin)
 				1, 0.82, 0, isReady and 0.4 or 0.7, isReady and 1 or 0.7, isReady and 0.4 or 0.7)
 		end
 	end
-	if spot.shown then
-		GameTooltip:Show() -- the page it came from is open already
-		return
-	end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("Click to open it in your journal", 0.6, 0.8, 1)
+	if not spot.shown then -- a page's own place: the page it came from is open already
+		GameTooltip:AddLine("Click to open it in your journal", 0.6, 0.8, 1)
+	end
 	local removes = Removes(spot)
 	if #removes > 0 then
 		local names = {}
@@ -237,11 +244,6 @@ local function GetPin(canvas, index)
 		pin:SetSize(PIN_SIZE, PIN_SIZE)
 		pin.icon = pin:CreateTexture(nil, "ARTWORK")
 		pin.icon:SetAllPoints()
-		pin.book = pin:CreateTexture(nil, "OVERLAY")
-		pin.book:SetTexture(BOOK)
-		pin.book:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		pin.book:SetSize(14, 14)
-		pin.book:SetPoint("BOTTOMRIGHT", 3, -3)
 		pin.count = pin:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 		pin.count:SetPoint("TOPRIGHT", 4, 2)
 		-- Three rings that shrink onto the place a page asked for, as on Journal's own maps.
@@ -267,10 +269,10 @@ local function GetPin(canvas, index)
 		pin:SetScript("OnLeave", GameTooltip_Hide)
 		pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		pin:SetScript("OnClick", function(self, button)
-			if self.spot.shown then
-				return -- a page's own place: its page is open
-			elseif button == "RightButton" and IsShiftKeyDown() then
+			if button == "RightButton" and IsShiftKeyDown() then
 				Remove(self.spot)
+			elseif self.spot.shown then
+				return -- a page's own place: its page is open
 			elseif button == "LeftButton" then
 				OpenInJournal(self.spot)
 			end
@@ -322,9 +324,12 @@ local function Draw()
 			pin.spot, pin.x, pin.y = spot, x, y
 			pin.icon:SetAtlas(spot.icon)
 			pin.icon:SetDesaturated(spot.quests ~= nil and not spot.isReady) -- not yet: grey, as on Journal's map
-			pin.icon:SetAlpha(spot.quests ~= nil and not spot.isReady and 0.75 or 1)
+			local isStanding = spot.quests ~= nil and not spot.isReady -- every quest here waits only for a standing: green
+			for _, quest in ipairs(spot.quests or {}) do
+				isStanding = isStanding and ns.NeedsStanding(quest.id)
+			end
+			ns.TintForStanding(pin.icon, isStanding, spot.quests ~= nil and not spot.isReady and 0.75 or 1, spot.quests ~= nil and not spot.isReady)
 			pin.count:SetText(spot.quests and #spot.quests > 1 and #spot.quests or "")
-			pin.book:SetShown(not spot.shown)
 			if spot.isChosen and shown and not shown.isPinged then
 				pin.pulse:Play()
 			end
@@ -402,10 +407,10 @@ local watcher = CreateFrame("Frame")
 watcher:SetScript("OnEvent", function(_, event, addon)
 	if event == "PLAYER_LOGIN" or (event == "ADDON_LOADED" and addon == "Blizzard_WorldMap") then
 		AddProvider()
-	else -- a quest taken or handed in
-		ns.RefreshWorldMap()
+	else -- a quest taken, handed in or dropped, or a level: what is on the list to pick up changes
+		ns.ForgetStates() -- the map is drawn again with it
 	end
 end)
-for _, event in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED" }) do
+for _, event in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "PLAYER_LEVEL_UP" }) do
 	watcher:RegisterEvent(event)
 end

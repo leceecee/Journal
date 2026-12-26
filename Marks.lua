@@ -66,18 +66,19 @@ end
 
 -- A quest's marked stops go as you pass them: the pick-up once the quest is in the log, its goals
 -- once they are complete, all of them once it is handed in.
+-- Asked of the game, not of states remembered since the book last looked: the quest may have been
+-- taken with the book closed.
 local function IsPassed(mark)
 	if mark.kind ~= "quest" then
 		return false
-	end
-	local state = ns.QuestState(mark.key)
-	if state == "done" then
+	elseif C_QuestLog.IsQuestFlaggedCompleted(mark.key) then
 		return true
-	elseif state ~= "active" then
+	elseif not C_QuestLog.IsOnQuest(mark.key) then
 		return false
 	end
 	return mark.stop == "Pick up" or (mark.stop ~= "Hand in" and C_QuestLog.IsComplete(mark.key))
 end
+ns.IsStopPassed = IsPassed -- a quest page's stops on the game's map go the same way
 
 function ns.TidyMarks()
 	local marks, isChanged = Saved(), false

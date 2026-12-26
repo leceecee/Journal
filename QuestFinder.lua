@@ -74,6 +74,37 @@ local function Standing(factionID)
 	return faction and faction.currentStanding or 0
 end
 
+-- Where each standing starts, in reputation points as the game counts them: Hated to Exalted.
+local STANDING_FLOORS = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
+
+-- The game's own name for a standing: "Neutral" for 0 points.
+local function StandingName(points)
+	local level = 1
+	for index, floor in ipairs(STANDING_FLOORS) do
+		level = points >= floor and index or level
+	end
+	return _G["FACTION_STANDING_LABEL" .. level] or ""
+end
+
+ns.StandingAt = StandingName
+
+-- "Needs Neutral with Timbermaw Hold", for a quest that needs a standing.
+local function StandingNeed(quest)
+	return ("Needs %s with %s"):format(StandingName(quest.standing[2]), FactionName(quest.standing[1]) or "a faction")
+end
+
+-- "you are Hostile, 3,400 to go": how far you are from the standing a quest needs, or nil when you have it.
+function ns.StandingGap(questID)
+	local quest = ns.QUEST_MAP[questID]
+	local faction = quest and quest.standing and C_Reputation.GetFactionDataByID(quest.standing[1])
+	local points = faction and faction.currentStanding or 0
+	if not quest or not quest.standing or points >= quest.standing[2] then
+		return nil
+	end
+	local now = faction and _G["FACTION_STANDING_LABEL" .. (faction.reaction or 0)] or StandingName(points)
+	return ("you are %s, %s to go"):format(now, BreakUpLargeNumbers(quest.standing[2] - points)), StandingNeed(quest)
+end
+
 local function QuestName(questID)
 	local info = ns.QUEST_INFO[questID]
 	return info and info[1] or ("quest " .. questID)
@@ -113,9 +144,10 @@ local function FindState(questID)
 	elseif quest.min > UnitLevel("player") then
 		return "later", "Needs level " .. quest.min
 	elseif quest.skill and SkillLevel(quest.skill[1]) < quest.skill[2] then
-		return "later", ("Needs %s %d"):format(ns.SKILL_NAMES[quest.skill[1]] or "a skill", quest.skill[2])
+		local skill = ns.SKILL_NAMES[quest.skill[1]] or "a skill"
+		return "later", quest.skill[2] > 1 and ("Needs %s %d"):format(skill, quest.skill[2]) or "Needs " .. skill -- any Fishing at all
 	elseif quest.standing and Standing(quest.standing[1]) < quest.standing[2] then
-		return "later", "Needs more reputation with " .. (FactionName(quest.standing[1]) or "a faction")
+		return "later", StandingNeed(quest)
 	elseif quest.event and not (type(quest.event) == "string" and ns.HolidayToday(quest.event)) then
 		local back = type(quest.event) == "string" and ns.HolidayNext(quest.event) -- "Only during Darkmoon Faire, from 4 January"
 		return "later", type(quest.event) == "string" and "Only during " .. quest.event .. (back and ", from " .. ns.Date("%d %B", back) or "")
@@ -513,15 +545,20 @@ function ns.ZoneOption(mapID)
 			end
 		end
 	end
+	-- Where each quest starts, read straight from the data: whether one is here, not its places in order.
 	local option = { name = mapName, quests = {}, notes = {} }
-	for questID in pairs(ns.QUEST_MAP) do
+	for questID, quest in pairs(ns.QUEST_MAP) do
 		if IsEligible(questID) then
-			for _, place in ipairs(ns.QuestPlaces(questID)) do
-				if ns.MapInArea(place.map, mapID) then
-					table.insert(option.quests, questID)
-					option.notes[questID] = ""
-					break
+			local isHere = false
+			for _, index in ipairs(quest.at or {}) do
+				local giver = ns.QUEST_STARTERS[index]
+				for offset = 2, #giver, 3 do
+					isHere = isHere or ns.MapInArea(giver[offset], mapID)
 				end
+			end
+			if isHere then
+				table.insert(option.quests, questID)
+				option.notes[questID] = ""
 			end
 		end
 	end

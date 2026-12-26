@@ -285,6 +285,10 @@ local function StatusText(questID, quest)
 	end
 	local state, reason = ns.QuestState(questID)
 	local text = ns.StateText(state, reason) -- "Only during Hallow's End" reads "only during Hallow's End" here
+	local gap, need = ns.StandingGap(questID)
+	if gap and state == "later" then -- "needs Neutral with Timbermaw Hold: you are Hostile, 3,400 to go"
+		text = (reason == need and text or text .. ", " .. need:sub(1, 1):lower() .. need:sub(2)) .. ": " .. gap
+	end
 	return ", " .. (text:match("^%u%l") and text:sub(1, 1):lower() .. text:sub(2) or text)
 end
 
@@ -335,6 +339,10 @@ function ns.FillQuestSheet(sheet, questID, hasOwnColumn)
 		meta = meta .. " - " .. party
 	end
 	y = PlaceText(sheet.meta, meta, y, 10)
+	-- "needs Neutral with Timbermaw Hold": the line opens the faction's page, its rewards and how to win it.
+	local standing = not quest and ns.StandingGap(questID) and ns.QUEST_MAP[questID].standing
+	sheet.metaLink.factionID = standing and ns.Lore("faction", standing[1]) and standing[1] or nil
+	sheet.metaLink:SetShown(sheet.metaLink.factionID ~= nil)
 	y = PlaceText(sheet.goal, goal, y, 10)
 	y = PlaceText(sheet.objectives, quest and ObjectiveLines(quest) or "", y, 10)
 	local route, spots = {}, {}
@@ -440,6 +448,19 @@ function ns.CreateQuestSheet(parent)
 
 	sheet.title = AddQuestText(sheet, sheet.content, ns.Font("QuestTitleFont"), 0)
 	sheet.meta = AddQuestText(sheet, sheet.content, ns.Font("QuestFontNormalSmall"), 0)
+	sheet.metaLink = CreateFrame("Button", nil, sheet.content)
+	sheet.metaLink:SetAllPoints(sheet.meta)
+	sheet.metaLink:Hide()
+	sheet.metaLink:SetScript("OnClick", function(self)
+		ns.OpenLore("faction", self.factionID)
+	end)
+	sheet.metaLink:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(ns.FactionName(self.factionID) or "", 1, 1, 1)
+		GameTooltip:AddLine("Click to see what they offer and how to win their standing", nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	sheet.metaLink:SetScript("OnLeave", GameTooltip_Hide)
 	sheet.pin = ui.CreatePinButton(sheet.content, function() -- the same star as other pages
 		ns.TogglePlan({ kind = "quest", key = sheet.questID })
 		ns.RefreshBook()
