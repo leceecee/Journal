@@ -15,6 +15,7 @@ local INDENT = 18 -- objectives sit under the title, past its mark
 local HEADER_HEIGHT = 24
 local GAP = 2 -- between lines
 local BLOCK_GAP = 6 -- between quests
+local COMPASS = "islands-queue-prop-compass" -- the mark of a creature, node or place you track
 local MOVE_CHECK = 2 -- seconds between looks at which pick-ups are nearest, while you move
 
 local tracker -- made the first time it is turned on
@@ -157,6 +158,30 @@ local function Marked()
 	end)
 end
 
+-- Creatures, nodes and places you track, nearest first, each with its nearest place.
+local function Things()
+	local list = {}
+	for _, entry in ipairs(ns.Marks()) do
+		if entry.mark.kind ~= "quest" then
+			local places = ns.NearestFirst(entry.places, function(place, Distance)
+				return Distance(place.map, place.x, place.y)
+			end)
+			table.insert(list, { id = entry.id, entry = entry, place = places[1] })
+		end
+	end
+	return ns.NearestFirst(list, function(item, Distance)
+		return Distance(item.place.map, item.place.x, item.place.y)
+	end)
+end
+
+local function FindThing(id)
+	for _, item in ipairs(Things()) do
+		if item.id == id then
+			return item
+		end
+	end
+end
+
 -- The nearest quests you can take now in your zone: those its page lists under "Ready to pick up",
 -- without the ones you marked, and a quest that can be done again only when you never did it.
 local function Nearby(zone, marked)
@@ -198,7 +223,7 @@ local waypoint -- the waypoint Journal set: { map, x, y }
 local arrived = {} -- flight masters reached on this way: the arrow goes on past them
 
 local function SameGuide(guide, questID, isPickUp)
-	return guide ~= nil and guide.questID == questID and (guide.isPickUp or false) == (isPickUp or false)
+	return guide ~= nil and guide.thing == nil and guide.questID == questID and (guide.isPickUp or false) == (isPickUp or false)
 end
 
 local function World(place)
@@ -300,9 +325,11 @@ local function Release()
 	applied, waypoint = nil, nil
 end
 
-local function Point(questID, isPickUp)
-	local destination = NextPlace(questID, isPickUp)
-	local place = FlightFirst(destination) or (isPickUp and destination) or nil
+-- thing: a creature, node or place you track, pointed to by its nearest place.
+local function Point(questID, isPickUp, thing)
+	local destination = thing and thing.place or NextPlace(questID, isPickUp)
+	local isPlace = isPickUp or thing ~= nil
+	local place = FlightFirst(destination) or (isPlace and destination) or nil
 	if place and C_Map.CanSetUserWaypointOnMap(place.map) then
 		if applied == "w" and waypoint and waypoint.map == place.map and waypoint.x == place.x and waypoint.y == place.y then
 			return
@@ -314,7 +341,7 @@ local function Point(questID, isPickUp)
 		end
 		C_Map.SetUserWaypoint({ uiMapID = place.map, position = CreateVector2D(place.x, place.y) })
 		C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-	elseif not isPickUp and applied ~= "q:" .. questID then
+	elseif not isPlace and applied ~= "q:" .. questID then
 		if applied == "w" and IsOurWaypoint() then
 			C_Map.ClearUserWaypoint()
 		end
@@ -354,6 +381,11 @@ local function UpdateGuide()
 	if not guide then
 		return
 	end
+	local thing = guide.thing and FindThing(guide.thing)
+	if thing then
+		Point(nil, nil, thing)
+		return
+	end
 	local candidates, isThere = Candidates(), false
 	for _, candidate in ipairs(candidates) do
 		isThere = isThere or SameGuide(guide, candidate.questID, candidate.isPickUp)
@@ -368,6 +400,21 @@ local function UpdateGuide()
 		end
 	end
 	Point(guide.questID, guide.isPickUp)
+end
+
+local function ToggleThing(id)
+	local saved = Saved()
+	Release()
+	wipe(arrived)
+	if saved.guide and saved.guide.thing == id then
+		saved.guide = nil
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+	else
+		saved.guide = { thing = id }
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		UpdateGuide()
+	end
+	ns.DrawTracker()
 end
 
 local function ToggleGuide(questID, isPickUp)
@@ -399,7 +446,7 @@ local function OnSuperTrack()
 	end
 	if questID ~= 0 and C_QuestLog.IsOnQuest(questID) and not isWaypoint then
 		saved.guide, applied, waypoint = { questID = questID }, "q:" .. questID, nil
-	elseif questID == 0 and not isWaypoint and not C_QuestLog.IsOnQuest(saved.guide.questID) then
+	elseif questID == 0 and not isWaypoint and saved.guide.questID and not C_QuestLog.IsOnQuest(saved.guide.questID) then
 		applied, waypoint = nil, nil
 		UpdateGuide() -- handed in: the game let go of it, the arrow goes on
 	else
@@ -550,6 +597,41 @@ local function AddPickUp(specs, item, mapID, isMarked)
 	table.insert(specs, { kind = "gap" })
 end
 
+-- A creature, node or place you track: its compass, its name, and what it is and where.
+local function AddThing(specs, item, mapID)
+	local entry, mark = item.entry, item.entry.mark
+	local isGuided = (Saved().guide or {}).thing == item.id
+	table.insert(specs, {
+		kind = "pickup", key = "m" .. item.id, text = entry.name, atlas = COMPASS, isGray = not isGuided, isGuided = isGuided,
+		tip = isGuided and "Stop showing the way" or "Track: the gold arrow shows you the way there",
+		onIcon = function()
+			ToggleThing(item.id)
+		end,
+		onClick = function(_, button)
+			if button == "LeftButton" and IsShiftKeyDown() then
+				ns.ToggleMark(entry.spot) -- stop tracking it
+			elseif button == "LeftButton" then
+				if mark.item then
+					ns.OpenLore("item", mark.item)
+				elseif mark.kind == "place" then
+					ns.OpenMarks()
+				else
+					ns.OpenLore(mark.kind, mark.key)
+				end
+			end
+		end,
+	})
+	local where = item.place.map ~= mapID and ns.MapName(item.place.map)
+	local about = entry.title .. (where and where ~= "" and (", " .. where) or "")
+	if mark.item then
+		local name = ns.ItemName and ns.ItemName(mark.item)
+		local count = C_Item.GetItemCount(mark.item, true)
+		about = (name and (name .. ", ") or "") .. ("%d in your bags"):format(count) .. (where and where ~= "" and (", " .. where) or "")
+	end
+	table.insert(specs, { kind = "line", text = about, color = Grey() })
+	table.insert(specs, { kind = "gap" })
+end
+
 local function Folds()
 	local saved = Saved()
 	saved.folded = saved.folded or {}
@@ -598,6 +680,12 @@ local function Specs()
 	if marked[1] and AddHeader(specs, "marked", "To pick up") then
 		for _, item in ipairs(marked) do
 			AddPickUp(specs, item, mapID, true)
+		end
+	end
+	local things = Things()
+	if things[1] and AddHeader(specs, "things", "Tracked") then
+		for _, item in ipairs(things) do
+			AddThing(specs, item, mapID)
 		end
 	end
 	local nearby = Nearby(zone, marked)
@@ -969,7 +1057,7 @@ events:SetScript("OnEvent", function(_, event)
 	end
 end)
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN", "QUEST_WATCH_LIST_CHANGED", "QUEST_LOG_UPDATE",
-	"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "SUPER_TRACKING_CHANGED", "PLAYER_CONTROL_GAINED" }) do
+	"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "SUPER_TRACKING_CHANGED", "PLAYER_CONTROL_GAINED", "BAG_UPDATE_DELAYED" }) do
 	events:RegisterEvent(event)
 end
 for _, name in ipairs({ "ToggleMark", "ClearMarks" }) do

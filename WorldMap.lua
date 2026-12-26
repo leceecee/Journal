@@ -149,7 +149,7 @@ local function Removes(spot)
 	if spot.shown then
 		Add({ shown = spot.shown }, "this place")
 	elseif spot.mark then
-		Add({ mark = spot.mark }, "this mark")
+		Add({ mark = spot.mark }, "what you track here")
 	elseif spot.item then
 		Add(spot.item, spot.item.name)
 	end

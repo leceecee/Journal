@@ -139,8 +139,8 @@ local function ShowPlaceDetails(entry)
 	}
 	local isMarked, mark = ns.IsMarked(entry.spot), entry.spot.mark
 	table.insert(entries, {
-		icon = isMarked and "Waypoint-MapPin-Untracked" or "Waypoint-MapPin-ChatIcon", -- marks wear a pin; the star is for pursuing
-		name = isMarked and "Remove this mark" or "Keep this on the map",
+		icon = isMarked and "Waypoint-MapPin-Untracked" or "Waypoint-MapPin-ChatIcon", -- what you track wears a pin; the star is for pursuing
+		name = isMarked and "Stop tracking" or "Track",
 		onClick = function()
 			ns.ToggleMark(entry.spot)
 			Refresh()
@@ -662,7 +662,7 @@ local function ListMarks()
 	end
 	if #marks > 0 and search == "" then
 		table.insert(rowsShown, {
-			name = "Remove all marks",
+			name = "Stop tracking all",
 			onClick = function()
 				ns.ClearMarks()
 				Refresh()
@@ -670,9 +670,9 @@ local function ListMarks()
 		})
 	end
 	if IsEverywhere() then
-		panel.heading:SetFormattedText("Your marks (%d)", count)
+		panel.heading:SetFormattedText("Tracked (%d)", count)
 	else
-		panel.heading:SetFormattedText("Your marks in %s (%d)", MapName(area), count)
+		panel.heading:SetFormattedText("Tracked in %s (%d)", MapName(area), count)
 	end
 end
 
@@ -698,7 +698,7 @@ function Refresh()
 	end
 	local emptyText = source and #found == 0 and hiddenCount > 0 and (hiddenCount == 1 and "1 quest here is hidden by the menu above the list." or ("%d quests here are hidden by the menu above the list."):format(hiddenCount))
 		or interest.key == "zone" and search == "" and ("No quests start in %s."):format(MapName(area))
-		or interest.key == "marks" and search == "" and (#marks > 0 and ("No marks in %s: zoom out to see the others."):format(MapName(area)) or "Nothing marked yet.")
+		or interest.key == "marks" and search == "" and (#marks > 0 and ("Nothing tracked in %s: zoom out to see the rest."):format(MapName(area)) or "Nothing tracked yet.")
 		or not source and search == "" and not IsEverywhere() and ("None in %s."):format(MapName(area))
 		or "No quests found."
 	panel.back:SetShown(option ~= nil)

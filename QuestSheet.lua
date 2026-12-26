@@ -2,6 +2,15 @@
 -- log is shown on grey parchment, with everything the database knows about it.
 local _, ns = ...
 
+-- Where a quest is picked up, as a place Track keeps for "To pick up".
+local function PickUpSpot(questID)
+	for _, spot in ipairs(ns.QuestSpots(questID)) do
+		if spot.title == "Pick up" then
+			return spot
+		end
+	end
+end
+
 local PADDING = 12
 local BUTTON_ROW = 24
 local ITEM_COLUMN, ITEM_ROW = 196, 38
@@ -239,7 +248,7 @@ local function UpdateButtons(sheet, questID, isActive)
 	local isPursued = ns.IsPlanned({ kind = "quest", key = questID })
 	sheet.pin:SetPinned(isPursued)
 	sheet.pin:SetShown(isPursued or ns.QuestState(questID) ~= "done")
-	for _, button in ipairs({ sheet.abandon, sheet.share, sheet.track }) do
+	for _, button in ipairs({ sheet.abandon, sheet.share }) do
 		button:SetShown(isActive)
 	end
 	sheet.pinQuest:SetShown(not isActive)
@@ -247,9 +256,15 @@ local function UpdateButtons(sheet, questID, isActive)
 	-- Suggest: to the others in your party who run Journal, for a quest the game cannot share.
 	local canSuggest = ns.PartyHasJournal()
 	sheet.suggest:SetShown(not isActive and canSuggest)
+	sheet.track:ClearAllPoints()
+	sheet.track:SetPoint("LEFT", isActive and sheet.share or canSuggest and sheet.suggest or sheet.planChain, "RIGHT")
 	sheet.suggest:SetEnabled(not ns.PartySuggested(questID))
 	sheet.suggest:SetText(ns.PartySuggested(questID) and "Suggested" or "Suggest")
 	if not isActive then
+		local spot = PickUpSpot(questID)
+		sheet.track:SetShown(spot ~= nil and ns.QuestState(questID) ~= "done")
+		sheet.track:SetText(spot and ns.IsMarked(spot) and UNTRACK_QUEST_ABBREV or TRACK_QUEST_ABBREV)
+		sheet.track:SetEnabled(true)
 		local chain = ns.ChainOf(questID)
 		local isPinned = ns.IsPlanned({ kind = "quest", key = questID })
 		sheet.pinQuest:SetEnabled(isPinned or ns.QuestState(questID) ~= "done")
@@ -275,6 +290,7 @@ local function UpdateButtons(sheet, questID, isActive)
 		sheet.share:SetEnabled((not isDisabled and C_QuestLog.IsPushableQuest(questID) and IsInGroup()) and true or false)
 		sheet.share:SetText(SHARE_QUEST_ABBREV)
 	end
+	sheet.track:Show()
 	sheet.track:SetEnabled(canTrack and true or false)
 	sheet.track:SetText(isWatched and UNTRACK_QUEST_ABBREV or TRACK_QUEST_ABBREV)
 end
@@ -519,8 +535,19 @@ function ns.CreateQuestSheet(parent)
 		end
 	end)
 	sheet.share:HookScript("OnLeave", GameTooltip_Hide)
-	sheet.track = AddAction(TRACK_QUEST_ABBREV, QuestMapQuestOptions_TrackQuest)
-	sheet.track:SetPoint("LEFT", sheet.share, "RIGHT")
+	-- Track: a quest in your log as the game tracks it; one to pick up goes under "To pick up".
+	sheet.track = ui.CreateButton(sheet, TRACK_QUEST_ABBREV, function()
+		local questID = sheet.questID
+		if C_QuestLog.IsOnQuest(questID) then
+			QuestMapQuestOptions_TrackQuest(questID)
+		else
+			local spot = PickUpSpot(questID)
+			if spot then
+				ns.ToggleMark(spot)
+				ns.RefreshBook()
+			end
+		end
+	end)
 
 	sheet.pinQuest = ui.CreateButton(sheet, "Pursue quest", function()
 		ns.TogglePlan({ kind = "quest", key = sheet.questID })

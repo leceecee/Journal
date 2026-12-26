@@ -317,7 +317,7 @@ local function AddPursuits(entries)
 	if marks > 0 then
 		Add(entries, {
 			icon = "Waypoint-MapPin-Tracked",
-			name = marks == 1 and "1 place marked on your map" or marks .. " places marked on your map",
+			name = marks == 1 and "1 place tracked on your map" or marks .. " places tracked on your map",
 			onClick = ns.OpenMarks,
 		})
 	end

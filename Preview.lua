@@ -80,7 +80,10 @@ local function Draw(preview, mapID)
 		table.insert(entries, { id = spot.key, state = "spot", icon = spot.icon, note = spot.title .. ": " .. spot.name, places = spot.places })
 	end
 	preview.view:ShowMap(mapID, entries, preview.showsAll and preview.spot.key or nil)
-	preview.mark:SetText(ns.IsMarked(preview.spot) and "Unmark" or "Mark")
+	-- Track: a creature, node or place, to the World tab's Tracked list and Journal's tracker. A quest
+	-- is tracked from its page's own Track button, so its stops have none here.
+	preview.mark:SetShown(not (preview.spot.mark and preview.spot.mark.kind == "quest"))
+	preview.mark:SetText(ns.IsMarked(preview.spot) and "Untrack" or "Track")
 	for _, button in ipairs({ preview.mark, preview.full, preview.waypoint }) do -- their words, at any text size
 		button:SetWidth(math.ceil(button:GetFontString():GetStringWidth()) + 12)
 	end
@@ -227,7 +230,7 @@ function ns.CreatePreview(parent, onPick)
 	ns.ui.AddTooltip(preview.full, "Show this on the game's map; the page stays open")
 	preview.full:SetPoint("RIGHT", preview.waypoint, "LEFT", -2, 0)
 	ui.SetSmallFont(preview.full)
-	preview.mark = ui.CreateButton(preview, "Mark", function()
+	preview.mark = ui.CreateButton(preview, "Track", function()
 		ns.ToggleMark(preview.spot)
 		Draw(preview, preview.mapID)
 	end)

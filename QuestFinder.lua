@@ -467,7 +467,7 @@ ns.INTERESTS = {
 	{ key = "dungeons", title = "Instances", build = DungeonOptions },
 	{ key = "items", title = "Items", build = RewardOptions },
 	{ key = "other", title = "Other", build = KindOptions },
-	{ key = "marks", title = "Marks" },
+	{ key = "marks", title = "Tracked" },
 }
 
 ns.INTEREST = {} -- by key
