@@ -205,19 +205,6 @@ local function ChanceText(chance, sample)
 end
 ns.ChanceText = ChanceText
 
--- Explains the marks above, for lists that use them: { { id, chance, sample }, ... }
-local function ChanceNote(sources)
-	local isEstimate, isUnknown = false, false
-	for _, source in ipairs(sources) do
-		isEstimate, isUnknown = isEstimate or (source[2] ~= nil and not source[3]), isUnknown or not source[2]
-	end
-	if isEstimate then
-		return "Chances are counted by players in Forever. ~ is an estimate from Classic, until enough are counted."
-	end
-	return isUnknown and "Chances are counted by players in Forever." or nil
-end
-
-ns.ChanceText = ChanceText
 
 -- ", 2 at a time" when a drop usually comes as more than one.
 local function AmountText(amount)
@@ -431,8 +418,8 @@ end
 
 local function AddPrices(entries, itemID)
 	local lines, item = ns.PriceLines(itemID), ns.LoreItem(itemID)
-	if item and item.price then
-		table.insert(lines, ("Vendors sell it for %s"):format(ns.Money(item.price)))
+	if item and item.price and ns.Sources(itemID).vendors[1] then -- what a vendor asks, when one sells it
+		table.insert(lines, 1, ("Buy from a vendor: %s"):format(ns.Money(item.price)))
 	end
 	Add(entries, { heading = "Worth" })
 	Add(entries, { text = lines[1] and table.concat(lines, "\n") or "No price known. It may be bound, or nobody has listed it.", faded = not lines[1] })
@@ -984,7 +971,6 @@ function PAGE.item(item)
 	})
 
 	local best
-	local note = ChanceNote(sources.creatures)
 	AddFarmZones(more, spots, item, sources.creatures)
 	AddList(more, #sources.creatures > 1 and "Dropped by, best hunt first" or "Dropped by", "item" .. item.id .. "creatures", BestToHunt(sources.creatures), function(source)
 		local creature = ns.Lore("creature", source[1])
@@ -996,9 +982,6 @@ function PAGE.item(item)
 		link.sub = link.sub .. AmountText(source[4])
 		return link
 	end)
-	if note then
-		Add(more, { text = note, faded = true })
-	end
 	if item.world then
 		Add(more, { text = ("A world drop: creatures around level %d-%d can have it. The best sources are listed."):format(item.world[1], item.world[2]), faded = true })
 	end
@@ -1119,10 +1102,6 @@ function PAGE.creature(creature)
 	end
 	AddSpells(main, creature)
 	AddDrops(main, creature, "Drops, most valuable first", nil, 14)
-	local note = ChanceNote(ns.Drops(creature))
-	if note then
-		Add(main, { text = note, faded = true })
-	end
 	AddLoot(main, "Skinning", "creature" .. creature.id .. "skins", ns.SkinsOf(creature.id))
 	AddList(main, "Sells", "creature" .. creature.id .. "sells", ns.Sells(creature.id), function(ware)
 		local item = ns.LoreItem(ware[1])

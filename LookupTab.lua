@@ -27,7 +27,66 @@ local panel
 local kind, sort, isReversed, search = "all", "best", false, ""
 local craft -- the open profession when browsing recipes
 local class, subclass, onlyUsable = "any", "any", false -- which items to list, by the game's item classes
-local zone -- the zone chosen in the zone menu: { mapID, name }; nil for all zones
+-- The filter button: rarities left out ([quality] = true), and the levels an item may need.
+local hiddenQualities, levels = {}, nil -- levels: { low, high }, or nil for any; as shown now
+local chosenLevels, isLevelChosen = nil, false -- what the player picked; until then, the ten levels they are in
+local QUALITIES = { 0, 1, 2, 3, 4, 5 } -- Poor to Legendary
+local LEVELS = { { 1, 10 }, { 11, 20 }, { 21, 30 }, { 31, 40 }, { 41, 50 }, { 51, 60 } }
+
+local function IsFiltered()
+	return levels ~= nil or next(hiddenQualities) ~= nil
+end
+
+-- What the filter hides, as text: a changed filter redraws the list.
+local function FilterKey()
+	local hidden = {}
+	for quality in pairs(hiddenQualities) do
+		table.insert(hidden, quality)
+	end
+	table.sort(hidden)
+	return (levels and levels[1] or "any") .. ":" .. table.concat(hidden, ",")
+end
+local zone -- the zone the lists show now: { mapID, name }; nil for all zones
+local chosenZone, isZoneChosen = nil, false -- what the player picked in the zone menu; until then, where they are
+
+-- Browsing starts where you are: your zone, the ten levels you are in. A search looks everywhere.
+-- Either follows you until you choose in its menu.
+local function Here()
+	local mapID = C_Map.GetBestMapForUnit("player")
+	return mapID and { mapID = mapID, name = ns.MapName(mapID) } or nil
+end
+
+local function YourLevels()
+	local level = UnitLevel("player")
+	for _, range in ipairs(LEVELS) do
+		if level >= range[1] and level <= range[2] then
+			return range
+		end
+	end
+	return LEVELS[#LEVELS]
+end
+
+local function ApplyDefaults()
+	local isBrowsing = search == ""
+	if isZoneChosen then -- All zones is a choice too: nil
+		zone = chosenZone
+	else
+		zone = isBrowsing and Here() or nil
+	end
+	if isLevelChosen then -- and so is Any level
+		levels = chosenLevels
+	else
+		levels = isBrowsing and YourLevels() or nil
+	end
+end
+
+-- A long list, built and sorted once, kept until what it shows changes (prices may change with the
+-- auction house, or with the book opened anew).
+local kept = { key = nil, entries = nil }
+local function ForgetList()
+	kept.key, kept.entries = nil, nil
+end
+ns.ForgetLookupList = ForgetList -- the book opened anew: prices may have moved
 local isReading = false -- shows the open entry instead of the list; only matters for a normal book
 local origin -- the view that led to the open entry
 local open -- the entry on the right page
@@ -69,6 +128,10 @@ end
 
 local function IsListed(item)
 	if onlyUsable and item.needs > UnitLevel("player") then
+		return false
+	elseif item.quality and hiddenQualities[item.quality] then
+		return false
+	elseif levels and (math.max(item.needs or 0, 1) < levels[1] or math.max(item.needs or 0, 1) > levels[2]) then -- no need counts as level 1
 		return false
 	elseif class == "any" then
 		return true
@@ -252,7 +315,7 @@ local function ZoneMenu(root)
 		menu:CreateRadio(text, function()
 			return (zone and zone.mapID) == (chosen and chosen.mapID)
 		end, function()
-			zone = chosen
+			chosenZone, isZoneChosen = chosen, true
 			Show()
 		end)
 	end
@@ -569,16 +632,24 @@ function BROWSE.item(rows)
 		end
 		return
 	end
-	local items = {}
-	for itemID in pairs(ns.ITEMS) do
-		if ClassOf(itemID) == class then
-			local item = ns.Lore("item", itemID)
-			if IsListed(item) and IsInZone(item) then
-				table.insert(items, item)
+	local key = table.concat({ class, subclass, tostring(onlyUsable), UnitLevel("player"), zone and zone.mapID or "", FilterKey(), sort, tostring(isReversed) }, "/")
+	if kept.key ~= key then
+		local items = {}
+		for itemID in pairs(ns.ITEMS) do
+			if ClassOf(itemID) == class then
+				local item = ns.Lore("item", itemID)
+				if IsListed(item) and IsInZone(item) then
+					table.insert(items, item)
+				end
 			end
 		end
+		kept.key, kept.entries = key, Sorted(items)
 	end
-	local left = AddRows(rows, items, MAX_RESULTS)
+	local items = kept.entries
+	for index = 1, math.min(MAX_RESULTS, #items) do
+		table.insert(rows, Row(items[index]))
+	end
+	local left = #items - MAX_RESULTS
 	table.insert(rows, 1, { heading = ("%d items"):format(#items) })
 	if left > 0 then
 		table.insert(rows, { text = ("And %d more."):format(left), faded = true })
@@ -615,6 +686,42 @@ local function MenuOptions(title, list)
 	return options
 end
 
+-- The filter button's menu: rarities to list, and the level an item needs.
+local function FilterMenu(root)
+	root:CreateTitle(RARITY or "Rarity")
+	for _, quality in ipairs(QUALITIES) do
+		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+		local name = _G["ITEM_QUALITY" .. quality .. "_DESC"] or tostring(quality)
+		root:CreateCheckbox(color and color.hex and (color.hex .. name .. "|r") or name, function()
+			return not hiddenQualities[quality]
+		end, function()
+			hiddenQualities[quality] = not hiddenQualities[quality] or nil
+			Show()
+		end)
+	end
+	root:CreateDivider()
+	root:CreateTitle("Needs level")
+	root:CreateRadio("Any level", function()
+		return levels == nil
+	end, function()
+		chosenLevels, isLevelChosen = nil, true
+		Show()
+	end)
+	for _, range in ipairs(LEVELS) do
+		root:CreateRadio(("%d to %d"):format(range[1], range[2]), function()
+			return levels == range
+		end, function()
+			chosenLevels, isLevelChosen = range, true
+			Show()
+		end)
+	end
+	root:CreateDivider()
+	root:CreateButton(RESET or "Reset", function() -- back to the start: every rarity, the levels you are in
+		hiddenQualities, chosenLevels, isLevelChosen = {}, nil, false
+		Show()
+	end)
+end
+
 local function ShowItemMenus()
 	local isShown = kind == "item"
 	panel.classes:SetShown(isShown)
@@ -636,9 +743,14 @@ local function ShowItemMenus()
 		end)
 	end
 	panel.subclasses:SetShown(isShown and #subs > 1)
+	panel.filter:SetShown(isShown and (class ~= "any" or search ~= "")) -- once there is a list of items
+	local atlas = IsFiltered() and "Map-Filter-Button-down" or "Map-Filter-Button" -- pressed while it hides something
+	panel.filter:SetNormalAtlas(atlas)
+	panel.filter:SetHighlightAtlas(atlas, "ADD")
 end
 
 local function ShowResults()
+	ApplyDefaults()
 	ShowItemMenus()
 	local rows = {}
 	if search ~= "" then
@@ -651,7 +763,18 @@ local function ShowResults()
 	end)
 	local isList = search ~= "" or kind == "faction" or kind == "creature" or kind == "object" or (kind == "recipe" and craft ~= nil) or (kind == "item" and class ~= "any")
 	panel.sorts:SetShown(isList)
-	panel.sorts:Fill(SORTS, sort, function(chosen)
+	-- Best match only with a search to match: browsing, the menu names the order it falls back to.
+	local options, shownSort = SORTS, sort
+	if search == "" then
+		options = {}
+		for _, option in ipairs(SORTS) do
+			table.insert(options, option.key ~= "best" and option or nil)
+		end
+		if sort == "best" then
+			shownSort = kind == "recipe" and "level" or "worth"
+		end
+	end
+	panel.sorts:Fill(options, shownSort, function(chosen)
 		if chosen.key == "reverse" then
 			isReversed = not isReversed
 		else
@@ -661,7 +784,7 @@ local function ShowResults()
 	end, isReversed)
 	panel.zoneMenu:SetShown(kind ~= "faction")
 	panel.zoneMenu:OverrideText(zone and zone.name or "All zones")
-	panel.results:Fill(rows, table.concat({ kind, sort, tostring(isReversed), search, tostring(craft), tostring(class), tostring(subclass), tostring(onlyUsable), tostring(zone and zone.mapID) }, "/"))
+	panel.results:Fill(rows, table.concat({ kind, sort, tostring(isReversed), search, tostring(craft), tostring(class), tostring(subclass), tostring(onlyUsable), tostring(zone and zone.mapID), FilterKey() }, "/"))
 	-- The search is the book's own box in the top right, its hint saying what the chosen kind searches;
 	-- this row holds the menus in use.
 	local menus = {}
@@ -669,6 +792,11 @@ local function ShowResults()
 		table.insert(menus, menu:IsShown() and menu or nil)
 	end
 	local width = panel.controls:GetWidth()
+	if panel.filter:IsShown() then -- the funnel at the end of the row
+		panel.filter:ClearAllPoints()
+		panel.filter:SetPoint("RIGHT", panel.controls, "RIGHT", 0, 0)
+		width = width - panel.filter:GetWidth() - 4
+	end
 	panel.find:Hide()
 	local x, menuWidth = 0, math.floor((width - 6 * (#menus - 1)) / math.max(1, #menus))
 	for _, menu in ipairs(menus) do
@@ -751,7 +879,7 @@ function Show()
 		part:SetShown(not isSpread)
 	end
 	if isSpread then
-		for _, part in ipairs({ panel.zoneMenu, panel.sorts, panel.classes, panel.subclasses, panel.usable, panel.usable.label, panel.find }) do
+		for _, part in ipairs({ panel.zoneMenu, panel.sorts, panel.classes, panel.subclasses, panel.filter, panel.usable, panel.usable.label, panel.find }) do
 			part:Hide()
 		end
 	else
@@ -815,11 +943,12 @@ end
 
 -- Rows for a search typed on another page. Returns nil when nothing matches.
 function ns.LoreResults(text)
-	local oldKind, oldSearch, oldSort, oldReversed = kind, search, sort, isReversed
+	local oldKind, oldSearch, oldSort, oldReversed, oldZone, oldLevels = kind, search, sort, isReversed, zone, levels
 	kind, search, sort, isReversed = "all", text, "best", false
+	ApplyDefaults() -- a search: everywhere, unless a zone was chosen
 	local rows = {}
 	AddSearch(rows)
-	kind, search, sort, isReversed = oldKind, oldSearch, oldSort, oldReversed
+	kind, search, sort, isReversed, zone, levels = oldKind, oldSearch, oldSort, oldReversed, oldZone, oldLevels
 	return rows[1].heading and rows or nil
 end
 
@@ -897,6 +1026,18 @@ function ns.CreateLookup(body)
 	panel.zoneMenu:SetupMenu(function(_, root)
 		ZoneMenu(root)
 	end)
+	-- The filter button, the game's funnel as on its world map.
+	panel.filter = CreateFrame("DropdownButton", nil, panel)
+	panel.filter:SetSize(24, 24)
+	panel.filter:SetNormalAtlas("Map-Filter-Button")
+	panel.filter:SetPushedAtlas("Map-Filter-Button-down")
+	panel.filter:SetupMenu(function(_, root)
+		FilterMenu(root)
+	end)
+	ui.AddTooltip(panel.filter, "Filter: rarity, and the level an item needs")
+	local auctions = CreateFrame("Frame", nil, panel)
+	auctions:RegisterEvent("AUCTION_HOUSE_CLOSED") -- a scan may have brought new prices
+	auctions:SetScript("OnEvent", ForgetList)
 	panel.usable = ui.AddCheck(panel, "I have the level for it", function(isChecked)
 		onlyUsable = isChecked
 		Show()

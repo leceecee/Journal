@@ -557,7 +557,7 @@ local function CreateChoices(parent)
 end
 
 -- A drop-down for a filter or an order, filled like CreateChoices. An option with the
--- key "reverse" turns the order around.
+-- key "reverse" turns the order around, and so does choosing the order already chosen.
 local function CreateMenu(parent)
 	local menu = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
 	if menu.Text then
@@ -565,6 +565,12 @@ local function CreateMenu(parent)
 	end
 	function menu.Fill(self, options, chosenKey, onPick, isReversed)
 		self.options, self.chosenKey = options, chosenKey
+		local reverse
+		for _, option in ipairs(options) do
+			if option.key == "reverse" then
+				reverse = option
+			end
+		end
 		self:SetupMenu(function(_, root)
 			for _, option in ipairs(options) do
 				if option.key == "reverse" then
@@ -578,7 +584,7 @@ local function CreateMenu(parent)
 					root:CreateRadio(option.title, function()
 						return option.key == chosenKey
 					end, function()
-						onPick(option)
+						onPick(reverse and option.key == chosenKey and reverse or option) -- again: the other way round
 					end)
 				end
 			end
@@ -1017,6 +1023,7 @@ local function CreateBook()
 	end)
 	book:SetScript("OnShow", function()
 		FitScreen()
+		ns.ForgetLookupList()
 		local position = ns.Setting("keepPosition") and JournalCharDB and JournalCharDB.bookPosition
 		if position then
 			book:ClearAllPoints()
@@ -1213,7 +1220,19 @@ watcher:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
 watcher:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- an item's name the game had not loaded yet
 watcher:RegisterEvent("PLAYER_REGEN_ENABLED") -- what waited out a fight
 local waitedOutFight
-watcher:SetScript("OnEvent", function(_, event)
+-- Items the game has answered for once. Some it answers again and again and never loads (ones this
+-- server does not hold): a second answer redraws nothing, or each redraw would ask, and be answered, anew.
+local answered = {}
+function ns.ItemAnswered(itemID)
+	return answered[itemID] == true
+end
+watcher:SetScript("OnEvent", function(_, event, itemID)
+	if event == "GET_ITEM_INFO_RECEIVED" then
+		if not itemID or answered[itemID] then
+			return
+		end
+		answered[itemID] = true
+	end
 	if InCombatLockdown() then -- in a fight the book stays as it is; it catches up when the fight ends
 		waitedOutFight = true
 		return

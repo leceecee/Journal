@@ -45,7 +45,9 @@ local function Market(itemID)
 end
 
 local function VendorPrice(itemID)
-	local price = select(11, C_Item.GetItemInfo(itemID))
+	-- Asking for an item the game answered for but never loaded only asks again: Journal's own figure then.
+	local isLost = ns.ItemAnswered(itemID) and C_Item.IsItemDataCachedByID and not C_Item.IsItemDataCachedByID(itemID)
+	local price = not isLost and select(11, C_Item.GetItemInfo(itemID)) or nil
 	local item = ns.LoreItem(itemID)
 	return price or (item and item.sell) or 0
 end
@@ -148,7 +150,7 @@ function ns.PriceLines(itemID)
 		table.insert(lines, info.soldPerDay < 1 and "Less than one sells each day" or math.floor(info.soldPerDay + 0.5) == 1 and "About 1 sells each day on your kind of realm" or ("About %s sell each day on your kind of realm"):format(BreakUpLargeNumbers(math.floor(info.soldPerDay + 0.5))))
 	end
 	if info.vendor > 0 then
-		table.insert(lines, ("Vendor: %s"):format(ns.Money(info.vendor)))
+		table.insert(lines, ("Sell to a vendor: %s"):format(ns.Money(info.vendor))) -- what a vendor pays you
 	end
 	return lines
 end
