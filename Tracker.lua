@@ -408,6 +408,45 @@ local function OnSuperTrack()
 	ns.DrawTracker()
 end
 
+-- Quests against the clock: the time left, as the game gives it, counted down every second.
+
+local deadlines = {} -- [questID] = GetTime() when the time runs out
+
+local function ReadTimer(questID)
+	local total, elapsed
+	if C_QuestLog.GetTimeAllowed then
+		total, elapsed = C_QuestLog.GetTimeAllowed(questID)
+	end
+	if total and elapsed and total > 0 then
+		deadlines[questID] = GetTime() + total - elapsed
+	else
+		deadlines[questID] = nil
+	end
+	return deadlines[questID] ~= nil
+end
+
+local function TimerText(questID)
+	local left = math.max(0, math.floor((deadlines[questID] or 0) - GetTime()))
+	local hours, minutes, seconds = math.floor(left / 3600), math.floor(left / 60) % 60, left % 60
+	local clock = hours > 0 and ("%d:%02d:%02d"):format(hours, minutes, seconds) or ("%d:%02d"):format(minutes, seconds)
+	return TIME_REMAINING .. " " .. clock
+end
+
+-- Timed quests in the log that you do not track: the game never hides a timer, so neither does Journal.
+local function UntrackedTimers(tracked)
+	local isTracked, list = {}, {}
+	for _, questID in ipairs(tracked) do
+		isTracked[questID] = true
+	end
+	for index = 1, C_QuestLog.GetNumQuestLogEntries() do
+		local info = C_QuestLog.GetInfo(index)
+		if info and not info.isHeader and info.questID and not isTracked[info.questID] and ReadTimer(info.questID) then
+			table.insert(list, info.questID)
+		end
+	end
+	return list
+end
+
 -- Lines
 
 local function OpenQuest(questID)
@@ -443,6 +482,9 @@ local function AddQuest(specs, questID, mapID)
 	table.insert(specs, { kind = "title", key = "q" .. questID, text = title, atlas = ns.QuestAtlas(questID, true), isGray = not isComplete, color = color, onClick = OpenQuest(questID), isGuided = SameGuide(Saved().guide, questID), tip = GuideTip(SameGuide(Saved().guide, questID)), onIcon = function()
 		ToggleGuide(questID)
 	end, item = link and { link = link, icon = icon, index = index } })
+	if ReadTimer(questID) then -- a delivery against the clock is ready to hand in from the start
+		table.insert(specs, { kind = "line", text = TimerText(questID), timer = questID })
+	end
 	if C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID) then
 		table.insert(specs, { kind = "line", text = FAILED, color = RED_FONT_COLOR })
 	elseif isComplete then
@@ -536,6 +578,17 @@ local function Specs()
 	end
 	for _, item in ipairs(marked) do
 		ignored[item.questID] = nil
+	end
+	local timed = UntrackedTimers(tracked)
+	if timed[1] and AddHeader(specs, "timers", QUEST_TIMERS) then
+		for _, questID in ipairs(timed) do
+			local title = TitleText(questID)
+			if title then
+				table.insert(specs, { kind = "title", key = "t" .. questID, text = title, atlas = ns.QuestAtlas(questID, true), isGray = true, onClick = OpenQuest(questID) })
+				table.insert(specs, { kind = "line", text = TimerText(questID), timer = questID })
+				table.insert(specs, { kind = "gap" })
+			end
+		end
 	end
 	if tracked[1] and AddHeader(specs, "quests", TRACKER_HEADER_QUESTS) then
 		for _, questID in ipairs(tracked) do
@@ -776,8 +829,17 @@ local function Make()
 	local width = ObjectiveTrackerFrame:GetWidth()
 	tracker:SetWidth(width and width > 0 and width or WIDTH)
 	tracker:SetHeight(1)
-	local elapsed = 0
+	local elapsed, tick = 0, 0
 	tracker:SetScript("OnUpdate", function(_, delta)
+		tick = tick + delta
+		if tick >= 1 then
+			tick = 0
+			for _, row in ipairs(rows) do
+				if row:IsShown() and row.spec and row.spec.timer then
+					row.text:SetText(TimerText(row.spec.timer))
+				end
+			end
+		end
 		elapsed = elapsed + delta
 		if elapsed < MOVE_CHECK then
 			return

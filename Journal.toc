@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Journal
 ## Notes: Your adventurer's journal: quests, map, satchel, gold, and a lookup for everything in the game. Type /journal
-## Version: 1.4.0
+## Version: 1.4.1
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## Author: leceecee
 ## X-License: GPL-3.0

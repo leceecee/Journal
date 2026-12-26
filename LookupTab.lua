@@ -751,7 +751,7 @@ function Show()
 		part:SetShown(not isSpread)
 	end
 	if isSpread then
-		for _, part in ipairs({ panel.sorts, panel.classes, panel.subclasses, panel.usable, panel.usable.label, panel.find }) do
+		for _, part in ipairs({ panel.zoneMenu, panel.sorts, panel.classes, panel.subclasses, panel.usable, panel.usable.label, panel.find }) do
 			part:Hide()
 		end
 	else
