@@ -63,6 +63,12 @@ local DEFAULTS = {
 	minimapButton = true, -- a button on the edge of the minimap
 	worldMapPursuits = true, -- your pursuits and marks on the game's world map
 	questTracker = false, -- Journal's own tracker in place of the game's objective tracker
+	routeManual = false, -- the tracker's route goes in the order you give, not the quickest Journal finds
+	routeHearth = true, -- the route may use your Hearthstone or Astral Recall
+	routeTeleports = true, -- the route may use teleports and portals you can cast or carry
+	routeNearby = true, -- a nearby quest you track from the tracker joins your route
+	nearbyAroundLevel = false, -- "Pick-ups nearby" lists only quests around your level, not every one you can take
+	pathArrow = false, -- an arrow on the screen that walks you along the way, round buildings and up stairs
 	journalOpensQuests = true, -- a quest the game would open (the tracker, the map) opens in the book
 	journalOpensItems = true, -- an item linked in chat opens in the book, when it has its page
 	keyOpensJournal = true, -- the quest log key (L) opens the book
@@ -200,6 +206,31 @@ local ON_CHANGE = {
 			ns.ApplyTracker(value)
 		end
 	end,
+	pathArrow = function()
+		if ns.ApplyPathArrow then
+			ns.ApplyPathArrow()
+		end
+	end,
+	nearbyAroundLevel = function()
+		if ns.DrawTracker and ns.Setting("questTracker") then
+			ns.DrawTracker()
+		end
+	end,
+	routeManual = function()
+		if ns.RedrawRoute then
+			ns.RedrawRoute()
+		end
+	end,
+	routeHearth = function()
+		if ns.RedrawRoute then
+			ns.RedrawRoute()
+		end
+	end,
+	routeTeleports = function()
+		if ns.RedrawRoute then
+			ns.RedrawRoute()
+		end
+	end,
 	questTags = function()
 		if ns.RefreshBook then
 			ns.RefreshBook()
@@ -268,7 +299,18 @@ local function CreatePage()
 	AddCheckbox("keyOpensJournal", "Quest log key opens Journal", "The key you open the game's quest log with (L) opens the book instead. Your key bindings stay as they are: the game's own quest log is a row on Today.")
 	AddCheckbox("journalOpensQuests", "Journal opens quests", "Clicking a quest on the objective tracker, or anywhere the game would open its own quest page, opens it in the book instead. In a fight the game's page opens as usual.")
 	AddCheckbox("journalOpensItems", "Journal opens items", "Clicking an item linked in chat opens its page in the book. An item Journal does not know opens the game's small window, as before. Shift- and Ctrl-click stay the game's, and so does any click in a fight.")
-	AddCheckbox("questTracker", "Journal's quest tracker", "Journal's own tracker takes the place of the game's objective tracker: the quests you track, with their objectives and quest items, the quests you track to pick up, and the creatures, nodes and places you track. Folded under it, the nearest quests you can take in your zone. Off, the game's tracker shows as before.")
+	local tracker = AddCheckbox("questTracker", "Journal's quest tracker", "Journal's own tracker takes the place of the game's objective tracker: the quests you track, with their objectives and quest items, the quests you track to pick up, and the creatures, nodes and places you track. Folded under it, the nearest quests you can take in your zone. Off, the game's tracker shows as before.")
+	local function UnderTracker(initializer)
+		initializer:SetParentInitializer(tracker, function()
+			return ns.Setting("questTracker")
+		end)
+	end
+	UnderTracker(AddCheckbox("routeManual", "Order the route yourself", "Off, Journal puts the stops of your route in the quickest order it finds, and orders them again as you go: what a quest asks for comes before its hand-in, and an item you track before the quest that needs it. On, the route goes in the order you shift-click the marks; drag a line in the tracker onto another to move it there."))
+	UnderTracker(AddCheckbox("routeHearth", "Route uses your Hearthstone", "The route may take your Hearthstone, or Astral Recall, when it is ready and saves time. Off, it is kept for you to use."))
+	UnderTracker(AddCheckbox("routeTeleports", "Route uses teleports", "The route may take a mage teleport you know (with a Rune of Teleportation in your bags), Teleport: Moonglade, or an engineer's teleporter you carry, when it saves time. Portals and passages in the world are always used."))
+	UnderTracker(AddCheckbox("pathArrow", "Path arrow", "An arrow on the screen that walks you along the way to where the gold arrow points: round buildings, rocks and water, up stairs and through gates, turning as you turn, with the yards and time left. The gold arrow and the minimap stay as they are. Drag it to move it. Inside dungeons the game gives no position, so it hides there."))
+	UnderTracker(AddCheckbox("nearbyAroundLevel", "Pick-ups nearby: around my level", "On, \"Pick-ups nearby\" lists only the quests the game colours green, yellow or orange for you: not grey ones far below your level, nor red ones far above it. Off, every quest you can take there and then."))
+	UnderTracker(AddCheckbox("routeNearby", "Tracked nearby quests join the route", "Clicking the mark of a nearby quest in the tracker tracks it to pick up and puts it in your route. Off, it is only tracked: shift-click its mark to put it in the route."))
 	AddCheckbox("worldMapPursuits", "Pursuits on the world map", "The game's world map shows where your pursued quests are picked up, with the quests of pursued chains, dungeons and zones, a pursued dungeon's entrance and your marks.")
 	AddCheckbox("minimapButton", "Minimap button", "A button on the edge of the minimap: click to open or close the book, right-click for these settings. Drag it to move it.")
 
@@ -305,6 +347,7 @@ local function CreatePage()
 end
 
 ns.ISSUES = "github.com/leceecee/Journal/issues"
+ns.RELEASES = "github.com/leceecee/Journal/releases"
 
 function ns.Version()
 	local read = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -315,26 +358,40 @@ function ns.OpenSettings()
 	Settings.OpenToCategory(category:GetID())
 end
 
--- The first time Journal runs, a word on how it is opened: the quest log key and quest clicks
--- lead to the book unless the settings say otherwise.
+-- On every login and reload, a line in chat: the version, a newer one if another Journal has told of
+-- it (Version.lua), and how the book is opened. The first time Journal runs, a little more: the quest
+-- log key and quest clicks lead to the book unless the settings say otherwise.
 local welcome = CreateFrame("Frame")
 welcome:RegisterEvent("PLAYER_ENTERING_WORLD")
-welcome:SetScript("OnEvent", function(self, _, isLogin)
-	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-	if not isLogin or JournalDB.welcomed then
+function ns.Greeting()
+	local key = GetBindingKey("TOGGLEQUESTLOG")
+	local opens = ns.Setting("keyOpensJournal") and key and ("%s or /journal"):format(GetBindingText(key)) or "/journal"
+	local newer = ns.NewerVersion and ns.NewerVersion()
+	local version = ns.Version()
+	if newer then
+		version = ("%s (%s is out: CurseForge or %s)"):format(version, newer, ns.RELEASES)
+	end
+	if JournalDB.welcomed then
+		ns.Print(("Version %s. %s opens the book; /journal help lists the commands."):format(version, opens))
 		return
 	end
 	JournalDB.welcomed = true
-	local key = GetBindingKey("TOGGLEQUESTLOG")
 	if ns.Setting("keyOpensJournal") and key then
-		ns.Print(("Journal is ready: %s opens the book, and the game's quest log is a row on its Today page."):format(GetBindingText(key)))
+		ns.Print(("%s is ready: %s opens the book, and the game's quest log is a row on its Today page."):format(version, GetBindingText(key)))
 	else
-		ns.Print("Journal is ready: /journal opens the book.")
+		ns.Print(("%s is ready: /journal opens the book."):format(version))
 	end
 	if ns.Setting("journalOpensQuests") then
 		ns.Print("Clicking a quest anywhere opens it in the book. Both can be turned off in the settings; /journal help lists the commands.")
 	else
 		ns.Print("/journal help lists the commands.")
+	end
+end
+
+welcome:SetScript("OnEvent", function(self, _, isLogin, isReload)
+	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+	if isLogin or isReload then
+		ns.Greeting()
 	end
 end)
 

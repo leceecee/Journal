@@ -156,6 +156,53 @@ local function FindState(questID)
 	return "ready"
 end
 
+-- Whether a quest can be picked up once the quests in willDo (a set of IDs) are handed in, and which of
+-- them it waits for: for the tracker's route, which plans a chain's quests in order. A level, skill,
+-- standing or event the quest needs and you lack is not counted on: false. Gaining a level on the way is not
+-- foreseen.
+function ns.QuestOpensAfter(questID, willDo)
+	local quest = ns.QUEST_MAP[questID]
+	if not quest or IsDone(questID) then
+		return false
+	end
+	for _, otherID in ipairs(quest.closedBy or {}) do
+		if IsDone(otherID) or C_QuestLog.IsOnQuest(otherID) then
+			return false
+		end
+	end
+	local after = {}
+	for _, otherID in ipairs(quest.all or {}) do
+		if IsEligible(otherID) and not IsDone(otherID) then
+			if not willDo[otherID] then
+				return false
+			end
+			table.insert(after, otherID)
+		end
+	end
+	local isAnyDone, isAnyOpen, anyToDo = false, false, nil
+	for _, otherID in ipairs(quest.any or {}) do
+		if IsDone(otherID) then
+			isAnyDone = true
+			break
+		elseif IsEligible(otherID) then
+			isAnyOpen = true
+			anyToDo = anyToDo or (willDo[otherID] and otherID or nil)
+		end
+	end
+	if not isAnyDone and isAnyOpen then
+		if not anyToDo then
+			return false
+		end
+		table.insert(after, anyToDo)
+	end
+	if quest.min > UnitLevel("player") or (quest.skill and SkillLevel(quest.skill[1]) < quest.skill[2])
+		or (quest.standing and Standing(quest.standing[1]) < quest.standing[2])
+		or (quest.event and not (type(quest.event) == "string" and ns.HolidayToday(quest.event))) then
+		return false
+	end
+	return true, after
+end
+
 -- Holidays on today, as the game's calendar has them (event quests are ready only then). The
 -- calendar is asked for its data once; its month is read, never changed.
 local holidays, holidaysAt
@@ -652,6 +699,17 @@ end
 function ns.FinishPlaces(questID)
 	local quest = ns.QUEST_MAP[questID] or NO_QUEST
 	return ReadPlaces(ns.QUEST_STARTERS, quest.to or quest.at)
+end
+
+-- { name, itemID or nil } for each objective, without its places: quick.
+function ns.QuestGoalNames(questID)
+	local goals = {}
+	for _, goal in ipairs((ns.QUEST_MAP[questID] or NO_QUEST).goals or {}) do
+		local itemID = goal[1] > 0 and goal[1] or nil
+		local target = goal[2] and ns.QUEST_TARGETS[goal[2]]
+		goals[#goals + 1] = { name = itemID and ns.ItemName(itemID) or target and target[1], itemID = itemID }
+	end
+	return goals
 end
 
 -- { name, itemID or nil, places } for each objective.

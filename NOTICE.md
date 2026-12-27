@@ -12,6 +12,16 @@ that build them are kept with the project.
 
 ## Data and code from others
 
+- **ForeverDB_Nav** (forever-db's walking map): GNU GPL v3, under forever-db's notice below. A
+  navigation mesh of WoW Forever's own world (ground, buildings, bridges, rocks and trees, every
+  floor, the dungeons and raids too) built from the game client's files with Recast
+  (https://github.com/recastnavigation/recastnavigation, zlib licence; only used to build it, not
+  shipped), and hand-made links where the mesh misses a way; with forever-db's spawn heights of
+  creatures and objects (spwz), so a way ends on the floor where they stand. Journal ships it unchanged but for its
+  name (JournalNav), as the Journal_Nav_EasternKingdoms, Journal_Nav_Kalimdor and Journal_Nav_Instances
+  addons, which the game loads only when Journal first needs a map. Journal's reader (Nav.lua) is
+  adapted from forever-db's reference reader, EyeKneed's NavMesh.lua, offered "copy it freely".
+
 - **forever-db** (WoW Forever database): GNU GPL v3. Its licence notice, in full. The LICENSE-*.txt
   files it names sit next to it in forever-db; Journal ships the GPL as LICENSE.txt, and the other
   texts are given in full further down this file.
@@ -148,6 +158,16 @@ that build them are kept with the project.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+- **Shortest Path Forever** (https://github.com/cjber/shortest-path-forever): GNU GPL v3 or later.
+  The tracker's route (Data/Travel.lua, built by tools/build_travel.py) takes from it, through
+  forever-db: the flight points, the boats, zeppelins and the Deeprun Tram with their timetables,
+  the portals, and the teleports with what they need. Journal's route planning is its own code; no
+  Shortest Path Forever code is copied.
+- **InFlight Taxi Timer** (https://github.com/LudiusMaximus/InFlight): MIT License, Copyright (c)
+  2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus; its notice is given in full above.
+  Its built-in WoW Forever and Classic Era flight times are in Data/Travel.lua (through forever-db's
+  ftime), where no time measured in WoW Forever replaces them. Only the numbers are used; none of its
+  code is shipped. Your own flights replace them too, once flown.
 - **NorgannonDB** (https://github.com/zmarotrix/NorgannonDB): GNU GPL v3.
 - **QuestieDB** (https://github.com/Questie/QuestieDB), its WoW Forever corrections: GNU GPL v3,
   offered by the Questie team. Questie's name and logo are not used.

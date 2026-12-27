@@ -1162,6 +1162,7 @@ SlashCmdList.JOURNAL = function(message)
 			"/journal: open or close the book.",
 			"/journal <name>: turn to a quest, zone, dungeon, item, creature, recipe or page by name.",
 			"/journal export: this page as text to copy.",
+			"/journal route: your route's stops in order, and where each is done.",
 			"/journal full: fill the screen.",
 			"/journal settings: the settings (also a right-click on the minimap button).",
 			"/journal rehearse: try the services with nothing sent to anyone, until the next reload.",
@@ -1169,6 +1170,10 @@ SlashCmdList.JOURNAL = function(message)
 		}) do
 			ns.Print(line)
 		end
+		return
+	end
+	if text == "route" then
+		ns.PrintRoute()
 		return
 	end
 	if text == "settings" or text == "options" then

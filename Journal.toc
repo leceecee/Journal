@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Journal
 ## Notes: Your adventurer's journal: quests, map, satchel, gold, and a lookup for everything in the game. Type /journal
-## Version: 1.5.2
+## Version: 1.5.3
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## Author: leceecee
 ## X-License: GPL-3.0
@@ -20,6 +20,7 @@ Data\RecipeSources.lua
 Data\MapFog.lua
 Data\FactionSides.lua
 Data\FlightPoints.lua
+Data\Travel.lua
 Data\QuestExtras.lua
 Data\ClassSpells.lua
 Data\Pets.lua
@@ -31,6 +32,7 @@ QuestFinder.lua
 Guide.lua
 Quests.lua
 Party.lua
+Version.lua
 Prices.lua
 Lore.lua
 Gathering.lua
@@ -109,6 +111,9 @@ ServicePane.lua
 WorldMap.lua
 QuestHighlight.lua
 QuestLinks.lua
+Nav.lua
+Travel.lua
+PathArrow.lua
 Tracker.lua
 Training.lua
 Deaths.lua

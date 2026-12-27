@@ -1,25 +1,27 @@
 -- Journal's own quest tracker, in place of the game's objective tracker when its setting is on.
 -- It shows the quests you track (the game's own list, so tracking from the game's quest log or map
--- works as before), the quests you marked to pick up, and folded under them the nearest quests you
--- can take in your zone. A quest's mark points the game's gold arrow at it (Journal's own guide,
--- flight points first); its title opens it in the book; shift-click takes it out of the tracker.
--- It never tracks or untracks a quest by itself. Off, the game's tracker is
--- left as it was.
+-- works as before), the quests you track to pick up, the creatures, nodes and places you track, and
+-- folded under them the nearest quests you can take in your zone. A mark points the game's gold arrow
+-- at its quest or place; shift-click a mark to put it in your route, taken stop by stop. A title opens
+-- it in the book; shift-click a title takes it out of the tracker. It never tracks or untracks a quest
+-- by itself. Off, the game's tracker is left as it was.
 local _, ns = ...
 
 local WIDTH = 248 -- the game's tracker's own width, if it has none yet
 local NEARBY = 5 -- pick-ups listed when "Pick-ups nearby" is open
 local ITEM_SIZE = 26 -- a quest item's button
-local ICON_SIZE = 15
+local ICON_SIZE = 16
 local INDENT = 18 -- objectives sit under the title, past its mark
 local HEADER_HEIGHT = 24
 local GAP = 2 -- between lines
 local BLOCK_GAP = 6 -- between quests
 local COMPASS = "islands-queue-prop-compass" -- the mark of a creature, node or place you track
 local MOVE_CHECK = 2 -- seconds between looks at which pick-ups are nearest, while you move
+local REPLAN = 30 -- seconds: the route is planned anew this often when you stop, not only improved
 
 local tracker -- made the first time it is turned on
 local rows, itemButtons = {}, {}
+local dragging -- the route key of the line being dragged
 local isQueued, isPending -- a draw asked for; one left for the end of a fight
 local hideAfterFight, showAfterFight
 local lastNearby = "" -- the nearest pick-ups when last drawn
@@ -133,12 +135,29 @@ local function PickUpSpot(questID)
 end
 
 -- Quests you track, as the game keeps them, in its order.
+-- The quests you track; and, after them, quests you picked up as stops of the route, tracked by the game
+-- or not (it tracks new quests only when its own setting says so, and while it has room): they stay in
+-- the route till handed in, or till you take them out (shift-click the title).
+local function Picked()
+	local saved = Saved()
+	saved.routePicked = saved.routePicked or {}
+	return saved.routePicked
+end
 local function Tracked()
-	local list = {}
+	local list, isIn = {}, {}
 	for index = 1, C_QuestLog.GetNumQuestWatches() do
 		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(index)
 		if questID then
 			table.insert(list, questID)
+			isIn[questID] = true
+		end
+	end
+	local picked = Picked()
+	for _, key in ipairs(Saved().route or {}) do
+		local questID = key:sub(1, 1) == "q" and tonumber(key:sub(2))
+		if questID and picked[questID] and not isIn[questID] and C_QuestLog.IsOnQuest(questID) then
+			table.insert(list, questID)
+			isIn[questID] = true
 		end
 	end
 	return list
@@ -184,6 +203,15 @@ end
 
 -- The nearest quests you can take now in your zone: those its page lists under "Ready to pick up",
 -- without the ones you marked, and a quest that can be done again only when you never did it.
+-- Around your level: as the game colours a quest for you, green, yellow or orange; not grey (far
+-- below you) nor red (far above). A quest of no level counts.
+local function IsAroundLevel(questID)
+	local _, level = ns.QuestTitle(questID)
+	local color = level and level > 0 and GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+	local colors = QuestDifficultyColors or {}
+	return not color or (color ~= colors.trivial and color ~= colors.impossible)
+end
+
 local function Nearby(zone, marked)
 	local isMarked, list = {}, {}
 	for _, item in ipairs(marked) do
@@ -192,7 +220,7 @@ local function Nearby(zone, marked)
 	for _, questID in ipairs(zone and ns.ReadyQuestIDs(zone) or {}) do
 		local info, place = ns.QUEST_INFO[questID], ns.QuestPlaces(questID)[1]
 		local isAgain = info and info[6] and (C_QuestLog.IsQuestFlaggedCompleted(questID) or ns.EverHandedIn(questID))
-		if place and not isMarked[questID] and not isAgain and not Ignored()[questID] then
+		if place and not isMarked[questID] and not isAgain and not Ignored()[questID] and (not ns.Setting("nearbyAroundLevel") or IsAroundLevel(questID)) then
 			table.insert(list, { questID = questID, place = place })
 		end
 	end
@@ -211,66 +239,19 @@ local function Nearby(zone, marked)
 	return shown
 end
 
--- The way there: the game's own gold arrow, on the quest whose mark you clicked. When flying saves
--- ground, it points first to the nearest flight master whose flight point you have. When the quest is
--- done it moves on to the nearest of the rest. Journal moves the arrow only after a click of yours,
--- and lets go when you point it somewhere else yourself.
-
-local ARRIVED = 30 -- yards from a flight master that count as being there
+-- The way there: the game's own gold arrow. Click a mark and it shows the way to that one; shift-click
+-- marks to put them in your route, and the arrow takes you from stop to stop, by the quickest way
+-- Journal knows (Travel.lua: flights, boats, portals, your Hearthstone). With the route ordered by
+-- itself, Journal puts the stops in the quickest order and orders them again as things change; ordered
+-- by you, it goes in your order. Journal moves the arrow only after a click of yours, and lets go when
+-- you point it somewhere else yourself.
 
 local applied -- what Journal last gave the game: "q:<questID>", or "w" for a waypoint
 local waypoint -- the waypoint Journal set: { map, x, y }
-local arrived = {} -- flight masters reached on this way: the arrow goes on past them
+local nextStep -- the first thing to do on the way, for the line at the top: Travel.NextStep's
 
 local function SameGuide(guide, questID, isPickUp)
 	return guide ~= nil and guide.thing == nil and guide.questID == questID and (guide.isPickUp or false) == (isPickUp or false)
-end
-
-local function World(place)
-	if C_Map.GetWorldPosFromMapPos and CreateVector2D then
-		return C_Map.GetWorldPosFromMapPos(place.map, CreateVector2D(place.x, place.y))
-	end
-end
-
--- Yards between two places, or nil when they are not on one continent.
-local function Gap(a, b)
-	local continentA, spotA = World(a)
-	local continentB, spotB = World(b)
-	if continentA and continentA == continentB and spotA and spotB then
-		return math.sqrt((spotA.x - spotB.x) ^ 2 + (spotA.y - spotB.y) ^ 2)
-	end
-end
-
-local function PlayerPlace()
-	local map = C_Map.GetBestMapForUnit("player")
-	local position = map and C_Map.GetPlayerMapPosition(map, "player")
-	return position and { map = map, x = position.x, y = position.y } or nil
-end
-
--- Flight masters whose flight point this character has: { giver, map, x, y }.
-local function KnownFlights()
-	local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
-	local list = {}
-	for mapID, services in pairs(ns.SERVICES) do
-		for _, service in ipairs(services) do
-			local kind, name, x, y, sides = unpack(service, 1, 5)
-			if kind == "flight" and sides:find(side, 1, true) and ns.FlightStatus(name) == "known" then
-				table.insert(list, { giver = name, map = mapID, x = x / 100, y = y / 100 })
-			end
-		end
-	end
-	return list
-end
-
-local function Closest(places, to)
-	local best, bestGap
-	for _, place in ipairs(places) do
-		local gap = Gap(place, to)
-		if gap and (not bestGap or gap < bestGap) then
-			best, bestGap = place, gap
-		end
-	end
-	return best, bestGap
 end
 
 -- Where a quest takes you next: to its giver to pick it up, to its hand-in once it is done, else to
@@ -290,26 +271,6 @@ local function NextPlace(questID, isPickUp)
 	end)[1]
 end
 
--- The flight master to go to first, when the walk to it and from the one nearest the quest is
--- shorter than the walk all the way.
-local function FlightFirst(destination)
-	local here = destination and PlayerPlace()
-	local direct = here and Gap(here, destination)
-	if not direct then
-		return nil
-	end
-	local flights = KnownFlights()
-	local from, toFrom = Closest(flights, here)
-	local to, toQuest = Closest(flights, destination)
-	if from and to and from.giver ~= to.giver and not arrived[from.giver] and toFrom + toQuest < direct then
-		if toFrom <= ARRIVED then
-			arrived[from.giver] = true -- there: the arrow goes on to the quest while you choose the flight
-			return nil
-		end
-		return from
-	end
-end
-
 local function IsOurWaypoint()
 	local point = waypoint and C_Map.HasUserWaypoint() and C_Map.GetUserWaypoint()
 	return point ~= nil and point.uiMapID == waypoint.map and math.abs(point.position.x - waypoint.x) < 0.001 and math.abs(point.position.y - waypoint.y) < 0.001
@@ -322,14 +283,14 @@ local function Release()
 	elseif applied and applied ~= "w" and C_SuperTrack.GetSuperTrackedQuestID() == tonumber(applied:sub(3)) then
 		C_SuperTrack.SetSuperTrackedQuestID(0)
 	end
-	applied, waypoint = nil, nil
+	applied, waypoint, nextStep = nil, nil, nil
+	if ns.PathArrowTo then
+		ns.PathArrowTo(nil)
+	end
 end
 
--- thing: a creature, node or place you track, pointed to by its nearest place.
-local function Point(questID, isPickUp, thing)
-	local destination = thing and thing.place or NextPlace(questID, isPickUp)
-	local isPlace = isPickUp or thing ~= nil
-	local place = FlightFirst(destination) or (isPlace and destination) or nil
+-- The gold arrow on a place, by a waypoint of Journal's.
+local function Aim(place)
 	if place and C_Map.CanSetUserWaypointOnMap(place.map) then
 		if applied == "w" and waypoint and waypoint.map == place.map and waypoint.x == place.x and waypoint.y == place.y then
 			return
@@ -341,13 +302,32 @@ local function Point(questID, isPickUp, thing)
 		end
 		C_Map.SetUserWaypoint({ uiMapID = place.map, position = CreateVector2D(place.x, place.y) })
 		C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-	elseif not isPlace and applied ~= "q:" .. questID then
-		if applied == "w" and IsOurWaypoint() then
-			C_Map.ClearUserWaypoint()
-		end
-		applied, waypoint = "q:" .. questID, nil
-		C_SuperTrack.SetSuperTrackedQuestID(questID)
 	end
+end
+
+-- Points the arrow on the way to a place: to it, or first to the flight master, dock or portal on the
+-- way; the place the route chose, not the game's nearest. A quest with no place Journal knows is left to
+-- the game's own arrow.
+local function Point(destination, questID)
+	local step = destination and ns.Travel.NextStep(destination)
+	nextStep = step
+	local place = step and step.place or destination
+	local isWalk = not step or step.kind == "walk"
+	if ns.PathArrowTo then -- the path arrow, when it is on, walks you there
+		local name = questID and ns.QUEST_INFO[questID] and ns.QUEST_INFO[questID][1]
+		ns.PathArrowTo(place, step and not isWalk and (ns.Travel.StepText(step)) or name)
+	end
+	if questID and not place and C_QuestLog.IsOnQuest(questID) then
+		if applied ~= "q:" .. questID then
+			if applied == "w" and IsOurWaypoint() then
+				C_Map.ClearUserWaypoint()
+			end
+			applied, waypoint = "q:" .. questID, nil
+			C_SuperTrack.SetSuperTrackedQuestID(questID)
+		end
+		return
+	end
+	Aim(place)
 end
 
 -- What the arrow can be on: the quests you track and the quests to pick up.
@@ -362,81 +342,580 @@ local function Candidates()
 	return list
 end
 
-local function Nearest(candidates)
-	local here, best, bestGap = PlayerPlace(), nil, nil
-	for _, candidate in ipairs(candidates) do
-		local place = NextPlace(candidate.questID, candidate.isPickUp)
-		local gap = here and place and Gap(here, place) or math.huge
-		if not bestGap or gap < bestGap then
-			best, bestGap = candidate, gap
-		end
-	end
-	return best
+-- The route: what you put in it, by key: "q<questID>" a quest you track, "p<questID>" one to pick up,
+-- "m<mark>" a creature, node or place you track. Kept in your order, which is the route's order when
+-- you order it yourself.
+
+local plan = { stops = {}, numbers = {}, signature = nil, at = 0 } -- the route as last ordered
+
+local function Route()
+	local saved = Saved()
+	saved.route = saved.route or {}
+	return saved.route
 end
 
--- Keeps the arrow on its way: on to the nearest of the rest once its quest is done or gone.
+local function IsManual()
+	return ns.Setting("routeManual") == true
+end
+
+local function IndexIn(list, key)
+	for index, value in ipairs(list) do
+		if value == key then
+			return index
+		end
+	end
+end
+
+local function InRoute(key)
+	return IndexIn(Route(), key) ~= nil
+end
+
+-- Where a stop can be done. A giver or hand-in: each place it stands (a giver in several towns). A creature,
+-- herb or object: its areas, spawns within AREA yards of each other taken together, the biggest MAX_AREAS of
+-- them, each at the spawn nearest its middle. The route chooses among them, with all else in it in mind:
+-- not simply the nearest to you.
+local AREA = 100 -- yards
+local MAX_AREAS = 5
+local SAME = 5 -- yards: places this close are one
+local areaCache = {}
+
+local function Options(places, isSpread)
+	local spots = {}
+	for _, place in ipairs(places or {}) do
+		local spot = ns.Travel.Spot(place)
+		if spot then
+			spots[#spots + 1] = { spot = spot, place = place }
+		end
+	end
+	local radius = isSpread and AREA or SAME
+	local near = {} -- [i] = { j within radius, on the same map }
+	for a = 1, #spots do
+		near[a] = {}
+		for b = 1, #spots do
+			local sa, sb = spots[a].spot, spots[b].spot
+			if sa.c == sb.c and (sa.x - sb.x) ^ 2 + (sa.y - sb.y) ^ 2 <= radius * radius then
+				table.insert(near[a], b)
+			end
+		end
+	end
+	local taken, areas = {}, {}
+	while true do
+		local seed, most = nil, 0
+		for a = 1, #spots do
+			if not taken[a] then
+				local count = 0
+				for _, b in ipairs(near[a]) do
+					count = count + (taken[b] and 0 or 1)
+				end
+				if count > most then
+					seed, most = a, count
+				end
+			end
+		end
+		if not seed then
+			break
+		end
+		local members, mx, my = {}, 0, 0
+		for _, b in ipairs(near[seed]) do
+			if not taken[b] then
+				taken[b] = true
+				members[#members + 1] = b
+				mx, my = mx + spots[b].spot.x, my + spots[b].spot.y
+			end
+		end
+		mx, my = mx / #members, my / #members
+		local middle, gap = nil, math.huge
+		for _, b in ipairs(members) do
+			local d = (spots[b].spot.x - mx) ^ 2 + (spots[b].spot.y - my) ^ 2
+			if d < gap then
+				middle, gap = b, d
+			end
+		end
+		areas[#areas + 1] = { spot = spots[middle].spot, place = spots[middle].place, size = #members }
+	end
+	if isSpread then
+		table.sort(areas, function(a, b) -- the biggest first
+			return a.size > b.size
+		end)
+		for index = #areas, MAX_AREAS + 1, -1 do
+			areas[index] = nil
+		end
+	end
+	return areas
+end
+
+-- places: a function giving them, asked only when the areas are not kept yet (reading them is slow).
+local function CachedOptions(key, places, isSpread)
+	local known = areaCache[key]
+	if not known then
+		known = Options(places(), isSpread)
+		areaCache[key] = known[1] and known or nil -- none placed (a map not read yet): looked at again next time
+	end
+	return known
+end
+
+-- What is left to do of a quest: its goals (data, without places: GoalPlaces) the game's objectives do
+-- not show as done. A goal is matched to an objective by name ("Bottle of Whispering Elixir: 0/8"); one
+-- the game names otherwise stays.
+local function GoalPlaces(questID, index)
+	return function()
+		local goal = ns.QuestGoals(questID)[index]
+		return goal and goal.places or {}
+	end
+end
+local function OpenGoals(questID)
+	local goals = ns.QuestGoalNames(questID)
+	for index, goal in ipairs(goals) do
+		goal.index = index
+	end
+	if not C_QuestLog.IsOnQuest(questID) then
+		return goals
+	end
+	local objectives = C_QuestLog.GetQuestObjectives(questID) or {}
+	local open = {}
+	for _, goal in ipairs(goals) do
+		local isDone = false
+		for _, objective in ipairs(objectives) do
+			if goal.name and objective.text and objective.text:lower():find(goal.name:lower(), 1, true) then
+				isDone = objective.finished and true or false
+				break
+			end
+		end
+		if not isDone then
+			open[#open + 1] = goal
+		end
+	end
+	return open
+end
+
+-- Escorts and events: done straight after they are picked up. One you took a moment ago goes first.
+local ESCORT_TIME = 15 * 60 -- seconds after you take an escort that it still goes first
+local acceptedAt = {} -- [questID] = GetTime() when taken this session
+local function IsEscort(questID)
+	local quest = ns.QUEST_MAP[questID]
+	return quest ~= nil and quest.escort == true
+end
+
+-- The route's stops: { key, route (the route key it is for), options = { { spot, place } }, questID, after
+-- (keys of stops that must come first) }. A quest is planned whole: to pick up, its giver, then each of its
+-- goals, then its hand-in; one you are on, what is left of that. Stops are keyed by the quest ("Q<id>:pick",
+-- ":do<goal>", ":in"), so a quest keeps its place when you pick it up. Rules of order:
+-- - a quest's goals come after its pick-up, in any order, and its hand-in after them all;
+-- - a quest of a chain is picked up after the hand-in of the one before it, when that is in the route;
+-- - an item you track for a quest in the route comes before that quest's hand-in.
+-- A quest to pick up that is not open yet, nor will be on the way, waits: no stop, the reason kept.
+-- Keys whose quest or mark has gone are dropped.
+local function RouteStops(route)
+	route = route or Route()
+	local stops, waiting = {}, {}
+	for index, key in ipairs(route) do
+		local questID = key:sub(1, 1) == "p" and tonumber(key:sub(2))
+		if questID and C_QuestLog.IsOnQuest(questID) then
+			route[index] = "q" .. questID -- picked up: on as a quest, tracked by the game or not
+			Picked()[questID] = true
+		end
+	end
+	local isTracked, isMarked = {}, {}
+	for _, questID in ipairs(Tracked()) do
+		isTracked[questID] = true
+	end
+	for _, item in ipairs(Marked()) do
+		isMarked[item.questID] = true
+	end
+	local isLogRead = C_QuestLog.GetNumQuestLogEntries() > 0 -- at login the log can still be empty
+	local willDo = {} -- quests the route hands in
+	for _, key in ipairs(route) do
+		local kind, questID = key:sub(1, 1), tonumber(key:sub(2))
+		if questID and (kind == "q" and isTracked[questID] or kind == "p" and isMarked[questID]) then
+			willDo[questID] = true
+		end
+	end
+	local needs = {} -- [itemID] = { hand-in keys of the quests in the route that ask for it }
+	for questID in pairs(willDo) do
+		if not (C_QuestLog.IsOnQuest(questID) and C_QuestLog.IsComplete(questID)) then
+			for _, goal in ipairs(OpenGoals(questID)) do
+				if goal.itemID then
+					needs[goal.itemID] = needs[goal.itemID] or {}
+					table.insert(needs[goal.itemID], "Q" .. questID .. ":in")
+				end
+			end
+		end
+	end
+	local escortFirst -- the goal of an escort under way: before all else
+	local firsts = {} -- [stop key] = { stop keys that must come before it }
+	local function First(key, before)
+		firsts[key] = firsts[key] or {}
+		table.insert(firsts[key], before)
+	end
+	local index = 1
+	while route[index] do
+		local key = route[index]
+		local kind, id = key:sub(1, 1), key:sub(2)
+		local questID = tonumber(id)
+		local keep = false
+		local function Add(stopKey, options, after)
+			if options and options[1] then
+				table.insert(stops, { key = stopKey, route = key, options = options, questID = questID, after = after or {} })
+			end
+			keep = true
+			return options and options[1] ~= nil
+		end
+		local Q = questID and "Q" .. questID
+		-- A quest's goals, then its hand-in. pick: the key of its pick-up, when it has one; joined: the
+		-- goal done with the pick-up itself (an escort's).
+		local function Whole(pick, joined)
+			local goalKeys = {}
+			if not (C_QuestLog.IsOnQuest(questID) and C_QuestLog.IsComplete(questID)) then
+				for _, goal in ipairs(OpenGoals(questID)) do
+					local goalKey = Q .. ":do" .. goal.index
+					if goal.index ~= joined and Add(goalKey, CachedOptions("goal" .. questID .. ":" .. goal.index, GoalPlaces(questID, goal.index), true), pick and { pick } or nil) then
+						goalKeys[#goalKeys + 1] = goalKey
+						if not pick and IsEscort(questID) and acceptedAt[questID] and GetTime() - acceptedAt[questID] < ESCORT_TIME then
+							escortFirst = escortFirst or goalKey -- taken a moment ago: under way
+						end
+					end
+				end
+			end
+			if not goalKeys[1] and pick then
+				goalKeys[1] = pick
+			end
+			Add(Q .. ":in", CachedOptions("in" .. questID, function()
+				return ns.FinishPlaces(questID)
+			end), goalKeys)
+		end
+		if kind == "q" and questID and isTracked[questID] then
+			Whole(nil)
+			keep = true -- the game's arrow knows a quest Journal cannot place
+		elseif kind == "q" and questID and not isLogRead then
+			keep = true -- kept until the log is read
+		elseif kind == "p" and questID and isMarked[questID] then
+			local state, reason = ns.QuestState(questID)
+			local opens, after = false, nil
+			if state == "ready" then
+				opens, after = true, {}
+			elseif state == "later" then
+				opens, after = ns.QuestOpensAfter(questID, willDo)
+			end
+			if opens then
+				for _, otherID in ipairs(after) do
+					First(Q .. ":pick", "Q" .. otherID .. ":in")
+				end
+				local givers = CachedOptions("pick" .. questID, function()
+					return ns.QuestPlaces(questID)
+				end)
+				local goal = IsEscort(questID) and OpenGoals(questID)[1]
+				local areas = goal and CachedOptions("goal" .. questID .. ":" .. goal.index, GoalPlaces(questID, goal.index), true)
+				if areas and areas[1] then -- an escort: its giver, then at once where it leads
+					local joined = {}
+					for _, giver in ipairs(givers) do
+						for _, area in ipairs(areas) do
+							joined[#joined + 1] = { spot = giver.spot, place = giver.place, exit = area }
+						end
+					end
+					givers = joined
+				end
+				if Add(Q .. ":pick", givers) then
+					Whole(Q .. ":pick", areas and areas[1] and goal.index or nil)
+				end
+			elseif state == "later" then
+				waiting[key] = reason or "Not open yet"
+				keep = true
+			end -- done, or closed by another quest: it goes
+		elseif kind == "m" then
+			local thing = FindThing(id)
+			local isThere = false
+			for _, place in ipairs(thing and thing.entry.places or {}) do
+				isThere = isThere or ns.Travel.IsHere(place)
+			end
+			if thing and isThere then
+				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) -- there: off the route, still tracked
+			elseif thing and Add(key, CachedOptions("m" .. thing.entry.mark.kind .. ":" .. tostring(thing.entry.mark.key), function()
+				return thing.entry.places
+			end, #thing.entry.places > 1)) then
+				local itemID = thing.entry.mark.item or (thing.entry.mark.kind == "item" and tonumber(thing.entry.mark.key))
+				for _, handIn in ipairs(itemID and needs[itemID] or {}) do
+					First(handIn, key)
+				end
+			end
+		end
+		if keep then
+			index = index + 1
+		else
+			if kind == "q" and questID then
+				Picked()[questID] = nil
+			end
+			table.remove(route, index)
+		end
+	end
+	for _, stop in ipairs(stops) do
+		for _, first in ipairs(firsts[stop.key] or {}) do
+			table.insert(stop.after, first)
+		end
+		if escortFirst and stop.key ~= escortFirst then
+			table.insert(stop.after, escortFirst)
+		end
+	end
+	return stops, waiting
+end
+
+-- Orders the route again, at most every MOVE_CHECK seconds unless what is in it changed.
+local function PlanRoute(force)
+	local stops, waiting = RouteStops()
+	local parts = {}
+	for _, stop in ipairs(stops) do
+		parts[#parts + 1] = stop.key
+	end
+	local signature = table.concat(Route(), ",") .. "|" .. table.concat(parts, ",") .. "|" .. tostring(IsManual())
+	if not force and signature == plan.signature and GetTime() - plan.at < MOVE_CHECK then
+		return plan
+	end
+	local first = plan.stops[1]
+	local current = first and { key = first.key, spot = first.spotKey }
+	-- The route changed (or long since planned anew): planned anew; else, as you walk, the last order improved.
+	local isSame = signature == plan.signature and (GetTime() - (plan.fullAt or 0) < REPLAN or IsPlayerMoving()) -- (not anew mid-stride)
+	local fullAt = isSame and plan.fullAt or GetTime()
+	-- Planned a little each frame (a long route takes longer than one may): the last order shown till then.
+	local isAsking = true
+	local isAtOnce = ns.Travel.Order(stops, IsManual(), current, isSame and plan.stops or nil, function(ordered, seconds)
+		local numbers, count = {}, 0
+		for _, stop in ipairs(ordered) do
+			if not numbers[stop.route] then
+				count = count + 1
+				numbers[stop.route] = count
+			end
+		end
+		plan = { stops = ordered, numbers = numbers, seconds = seconds, waiting = waiting, signature = signature, at = GetTime(), fullAt = fullAt }
+		if not isAsking then
+			ns.DrawTracker()
+		end
+	end)
+	isAsking = false
+	if not isAtOnce then
+		plan.at = GetTime() -- not asked again till MOVE_CHECK on; the plan under way is drawn when done
+	end
+	return plan
+end
+
+-- A change to the route: the arrow goes back to it, off the one mark it may have been on.
+local function RouteOn()
+	local saved = Saved()
+	saved.routeHeld = nil
+	if saved.guide then
+		saved.guide = nil
+		Release()
+	end
+	plan.signature = nil
+end
+
+-- What the tracker shows of the route: drawn again when it changes.
+local routeShown
+local function RouteShown()
+	local parts = {}
+	for _, stop in ipairs(plan.stops) do
+		parts[#parts + 1] = stop.route
+	end
+	return table.concat(parts, ",") .. "|" .. (ns.Travel.StepText(nextStep) or "") .. "|" .. (plan.seconds and math.ceil(plan.seconds / 60) or "")
+end
+
+local function ToggleRoute(key)
+	local route = Route()
+	local index = IndexIn(route, key)
+	if index then
+		table.remove(route, index)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+	else
+		table.insert(route, key)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	end
+	RouteOn()
+	ns.DrawTracker()
+end
+
+-- A whole group into the route, or out of it when all of it is in already.
+local function ToggleGroup(keys)
+	local route, isAllIn = Route(), true
+	for _, key in ipairs(keys) do
+		isAllIn = isAllIn and IndexIn(route, key) ~= nil
+	end
+	for _, key in ipairs(keys) do
+		local index = IndexIn(route, key)
+		if isAllIn and index then
+			table.remove(route, index)
+		elseif not isAllIn and not index then
+			table.insert(route, key)
+		end
+	end
+	PlaySound(isAllIn and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	RouteOn()
+	ns.DrawTracker()
+end
+
+-- Your own order: a line dropped on another takes its place, and the lines between move up or down one.
+local function MoveInRoute(key, onto)
+	local route = Route()
+	local from, to = IndexIn(route, key), IndexIn(route, onto)
+	if not (from and to) or from == to then
+		return
+	end
+	table.remove(route, from)
+	table.insert(route, to, key)
+	plan.signature = nil
+	ns.DrawTracker()
+end
+
+-- The first stop of some quests planned by themselves, as a route would plan them: for the one quest you
+-- clicked (which of its goals first, and where), or for all you track and mean to pick up once it is done.
+-- Planned a little each frame like the route: returns the stop (the last one while planning anew) and
+-- whether a plan is still under way.
+local guidePlan = { signature = nil, at = 0 }
+local function FirstOf(keys)
+	local signature = table.concat(keys, ",")
+	if guidePlan.signature == signature and (guidePlan.isPlanning or GetTime() - guidePlan.at < MOVE_CHECK) then
+		return guidePlan.stop, guidePlan.isPlanning
+	end
+	local stops = RouteStops(keys)
+	local isSame = guidePlan.signature == signature
+	local current = isSame and guidePlan.stop and { key = guidePlan.stop.key, spot = guidePlan.stop.spotKey } or nil
+	local mine = { signature = signature, at = GetTime(), stop = isSame and guidePlan.stop or nil, isPlanning = true }
+	guidePlan = mine
+	local isAsking = true
+	local started = ns.Travel.Order(stops, false, current, nil, function(ordered)
+		mine.stop, mine.isPlanning, mine.at = ordered[1], false, GetTime()
+		if not isAsking then
+			ns.DrawTracker()
+		end
+	end)
+	isAsking = false
+	if started == nil then -- the route's plan under way: asked again after it
+		mine.isPlanning, mine.at = false, 0
+		return mine.stop, true
+	end
+	return mine.stop, mine.isPlanning
+end
+
+local function GuideKey(questID, isPickUp)
+	return (isPickUp and "p" or "q") .. questID
+end
+
+-- Points the arrow at a quest you clicked: the first of what is left of it, where the plan chose.
+local function PointGuide(questID, isPickUp)
+	local stop, isPlanning = FirstOf({ GuideKey(questID, isPickUp) })
+	if stop then
+		Point(stop.place, questID)
+	elseif isPlanning then
+		return -- the arrow stays till it is planned
+	else
+		Point(NextPlace(questID, isPickUp), not isPickUp and questID or nil)
+	end
+end
+
+-- Keeps the arrow on its way: on the mark you clicked, else on the route's next stop. When what it
+-- was on is done it goes on: to the route, or to the first of the rest, planned together.
 local function UpdateGuide()
+	if UnitOnTaxi("player") then -- in the air: the arrow on where you land; that decides the rest
+		if nextStep and nextStep.landing and not nextStep.isAirborne then
+			local step = { kind = "fly", name = nextStep.name, place = nextStep.landing, isAirborne = true }
+			Aim(step.place)
+			nextStep = step
+			if ns.PathArrowTo then
+				ns.PathArrowTo(step.place, ns.Travel.StepText(step))
+			end
+		end
+		return
+	end
 	local saved = Saved()
 	local guide = saved.guide
-	if not guide then
-		return
-	end
-	local thing = guide.thing and FindThing(guide.thing)
-	if thing then
-		Point(nil, nil, thing)
-		return
-	end
-	local candidates, isThere = Candidates(), false
-	for _, candidate in ipairs(candidates) do
-		isThere = isThere or SameGuide(guide, candidate.questID, candidate.isPickUp)
-	end
-	if not isThere then
-		guide = Nearest(candidates)
-		saved.guide = guide and { questID = guide.questID, isPickUp = guide.isPickUp } or nil
-		wipe(arrived)
-		if not guide then
-			Release()
+	if guide then
+		local thing = guide.thing and FindThing(guide.thing)
+		if thing then
+			Point(thing.place)
+			return
+		end
+		local candidates, isThere = Candidates(), false
+		for _, candidate in ipairs(candidates) do
+			isThere = isThere or SameGuide(guide, candidate.questID, candidate.isPickUp)
+		end
+		if isThere then
+			PointGuide(guide.questID, guide.isPickUp)
+			return
+		end
+		if Route()[1] then
+			saved.guide = nil -- on with the route
+		else
+			local keys = {}
+			for _, candidate in ipairs(guide.thing and {} or candidates) do
+				keys[#keys + 1] = GuideKey(candidate.questID, candidate.isPickUp)
+			end
+			local stop, isPlanning
+			if keys[1] then
+				stop, isPlanning = FirstOf(keys)
+			end
+			if isPlanning then
+				return -- the rest being planned: the one done stays the guide till then
+			end
+			saved.guide = nil
+			guide = stop and stop.questID and { questID = stop.questID, isPickUp = stop.key:find(":pick$") and true or nil } or nil
+			if not guide and not saved.guide and candidates[1] and not candidates[1].isPickUp then
+				guide = { questID = candidates[1].questID } -- no place known for any: the game's arrow, which knows its areas
+			end
+			saved.guide = guide
+			if not guide then
+				Release()
+				return
+			end
+			PointGuide(guide.questID, guide.isPickUp)
 			return
 		end
 	end
-	Point(guide.questID, guide.isPickUp)
+	if saved.routeHeld or not Route()[1] then
+		if applied then
+			Release()
+		end
+		return
+	end
+	local stop = PlanRoute().stops[1]
+	if stop then
+		Point(stop.place, stop.questID)
+	elseif applied then
+		Release()
+	end
 end
 
 local function ToggleThing(id)
 	local saved = Saved()
 	Release()
-	wipe(arrived)
 	if saved.guide and saved.guide.thing == id then
 		saved.guide = nil
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
 	else
 		saved.guide = { thing = id }
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		UpdateGuide()
 	end
+	saved.routeHeld = nil
+	UpdateGuide()
 	ns.DrawTracker()
 end
 
 local function ToggleGuide(questID, isPickUp)
 	local saved = Saved()
 	Release()
-	wipe(arrived)
 	if SameGuide(saved.guide, questID, isPickUp) then
 		saved.guide = nil
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
 	else
 		saved.guide = { questID = questID, isPickUp = isPickUp or nil }
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		UpdateGuide()
 	end
+	saved.routeHeld = nil
+	UpdateGuide()
 	ns.DrawTracker()
 end
 
 -- The arrow moved in the game, by its map or quest log: Journal follows a quest you chose there, and
--- lets go for a waypoint of yours or none.
+-- lets go for a waypoint of yours or none; the route waits until you click a mark again.
 local function OnSuperTrack()
 	local saved = Saved()
-	if not saved.guide then
+	if not saved.guide and not (Route()[1] and applied) then
 		return
 	end
 	local questID = C_SuperTrack.GetSuperTrackedQuestID() or 0
@@ -446,11 +925,16 @@ local function OnSuperTrack()
 	end
 	if questID ~= 0 and C_QuestLog.IsOnQuest(questID) and not isWaypoint then
 		saved.guide, applied, waypoint = { questID = questID }, "q:" .. questID, nil
-	elseif questID == 0 and not isWaypoint and saved.guide.questID and not C_QuestLog.IsOnQuest(saved.guide.questID) then
+	elseif questID == 0 and not isWaypoint and saved.guide and saved.guide.questID and not C_QuestLog.IsOnQuest(saved.guide.questID) then
 		applied, waypoint = nil, nil
 		UpdateGuide() -- handed in: the game let go of it, the arrow goes on
+	elseif questID == 0 and not isWaypoint and not saved.guide and applied and applied ~= "w" then
+		applied, waypoint = nil, nil
+		plan.signature = nil
+		UpdateGuide() -- the route's quest handed in: on to the next stop
 	else
-		saved.guide, applied, waypoint = nil, nil, nil
+		saved.guide, applied, waypoint, nextStep = nil, nil, nil, nil
+		saved.routeHeld = Route()[1] ~= nil or nil
 	end
 	ns.DrawTracker()
 end
@@ -500,14 +984,31 @@ local function OpenQuest(questID)
 	return function(_, button)
 		if button == "LeftButton" and IsShiftKeyDown() and C_QuestLog.IsOnQuest(questID) then
 			C_QuestLog.RemoveQuestWatch(questID) -- as on the game's tracker
+			if Picked()[questID] then -- picked up on the route: out of it too, as out of the tracker
+				Picked()[questID] = nil
+				local index = IndexIn(Route(), "q" .. questID)
+				if index then
+					table.remove(Route(), index)
+				end
+				RouteOn()
+				ns.DrawTracker()
+			end
 		elseif button == "LeftButton" then
 			ns.OpenQuest(questID)
 		end
 	end
 end
 
-local function GuideTip(isGuided)
-	return isGuided and "Stop showing the way" or "Track: the gold arrow shows you the way there"
+local function GuideTip(isGuided, routeKey)
+	local tip = isGuided and "Click: stop showing the way" or "Click: the gold arrow shows you the way there"
+	if routeKey then
+		tip = tip .. (InRoute(routeKey) and "\nShift-click: take it out of your route" or "\nShift-click: add it to your route")
+	end
+	local reason = routeKey and plan.waiting and plan.waiting[routeKey]
+	if reason then
+		tip = tip .. "\nIn your route, but not open yet: " .. reason
+	end
+	return tip
 end
 
 -- The lines of one tracked quest: its mark as the book has it, its title, then what is left to do,
@@ -526,9 +1027,10 @@ local function AddQuest(specs, questID, mapID)
 	-- Coloured as the game's tracker colours it. The game knows this only of quests in the log.
 	local difficulty = C_PlayerInfo and C_PlayerInfo.GetContentDifficultyQuestForPlayer and C_PlayerInfo.GetContentDifficultyQuestForPlayer(questID)
 	local color = difficulty and GetDifficultyColor and GetDifficultyColor(difficulty)
-	table.insert(specs, { kind = "title", key = "q" .. questID, text = title, atlas = ns.QuestAtlas(questID, true), isGray = not isComplete, color = color, onClick = OpenQuest(questID), isGuided = SameGuide(Saved().guide, questID), tip = GuideTip(SameGuide(Saved().guide, questID)), onIcon = function()
+	local routeKey = "q" .. questID
+	table.insert(specs, { kind = "title", key = "q" .. questID, text = title, atlas = ns.QuestAtlas(questID, true), isGray = not isComplete, color = color, onClick = OpenQuest(questID), isGuided = SameGuide(Saved().guide, questID), tip = GuideTip(SameGuide(Saved().guide, questID), routeKey), onIcon = function()
 		ToggleGuide(questID)
-	end, item = link and { link = link, icon = icon, index = index } })
+	end, item = link and { link = link, icon = icon, index = index }, routeKey = routeKey, number = plan.numbers[routeKey] })
 	if ReadTimer(questID) then -- a delivery against the clock is ready to hand in from the start
 		table.insert(specs, { kind = "line", text = TimerText(questID), timer = questID })
 	end
@@ -567,8 +1069,13 @@ local function AddPickUp(specs, item, mapID, isMarked)
 	end
 	local spot = item.spot or PickUpSpot(item.questID)
 	local isGuided = isMarked and SameGuide(Saved().guide, item.questID, true)
+	local routeKey = spot and ("p" .. item.questID) or nil
 	table.insert(specs, {
 		kind = "pickup", key = "p" .. item.questID, text = title, atlas = ns.QuestAtlas(item.questID), isGuided = isGuided,
+		routeKey = routeKey, number = isMarked and routeKey and plan.numbers[routeKey] or nil,
+		beforeRoute = not isMarked and spot and function()
+			ns.ToggleMark(spot) -- a nearby quest is tracked first, and goes up to "To pick up"
+		end or nil,
 		-- shift-click: out of the tracker (to pick up: its mark goes; nearby: left out until tracked)
 		onClick = function(_, button)
 			if button == "LeftButton" and IsShiftKeyDown() then
@@ -581,10 +1088,14 @@ local function AddPickUp(specs, item, mapID, isMarked)
 				ns.OpenQuest(item.questID)
 			end
 		end,
-		tip = GuideTip(isGuided),
+		tip = GuideTip(isGuided, routeKey),
 		onIcon = spot and function()
 			if not isMarked then
 				ns.ToggleMark(spot) -- on your way to it: up to "To pick up"
+				if ns.Setting("routeNearby") and not InRoute("p" .. item.questID) then
+					table.insert(Route(), "p" .. item.questID) -- and into your route, when that is set
+					plan.signature = nil
+				end
 			end
 			ToggleGuide(item.questID, true)
 		end,
@@ -601,9 +1112,11 @@ end
 local function AddThing(specs, item, mapID)
 	local entry, mark = item.entry, item.entry.mark
 	local isGuided = (Saved().guide or {}).thing == item.id
+	local routeKey = "m" .. item.id
 	table.insert(specs, {
-		kind = "pickup", key = "m" .. item.id, text = entry.name, atlas = COMPASS, isGray = not isGuided, isGuided = isGuided,
-		tip = isGuided and "Stop showing the way" or "Track: the gold arrow shows you the way there",
+		kind = "pickup", key = "m" .. item.id, text = entry.name, atlas = COMPASS, isGray = not isGuided and not InRoute(routeKey), isGuided = isGuided,
+		routeKey = routeKey, number = plan.numbers[routeKey],
+		tip = GuideTip(isGuided, routeKey),
 		onIcon = function()
 			ToggleThing(item.id)
 		end,
@@ -638,16 +1151,66 @@ local function Folds()
 	return saved.folded
 end
 
-local function AddHeader(specs, key, text, isFoldedFirst)
+-- routeKeys: the group's lines that can go in the route; shift-click its header puts them all in.
+local function AddHeader(specs, key, text, isFoldedFirst, routeKeys)
 	local folded = Folds()
 	if folded[key] == nil then
 		folded[key] = isFoldedFirst or false
 	end
-	table.insert(specs, { kind = "header", key = "h" .. key, text = text, isFolded = folded[key], onClick = function()
+	table.insert(specs, { kind = "header", key = "h" .. key, text = text, isFolded = folded[key], routeKeys = routeKeys, onClick = function()
+		if routeKeys and routeKeys[1] and IsShiftKeyDown() then
+			ToggleGroup(routeKeys)
+			return
+		end
 		folded[key] = not folded[key]
 		ns.DrawTracker()
 	end })
 	return not folded[key]
+end
+
+-- The route at a glance, above everything: how many stops, how long, and the next thing to do.
+local function AddRouteLine(specs)
+	if not Route()[1] then
+		return
+	end
+	local count = 0
+	for _ in pairs(plan.numbers) do
+		count = count + 1
+	end
+	local text
+	if Saved().routeHeld then
+		text = "Route waiting: click a mark to go on"
+	elseif Saved().guide then
+		text = "Route waiting while the arrow is on one mark"
+	else
+		local waits = 0
+		for _ in pairs(plan.waiting or {}) do
+			waits = waits + 1
+		end
+		local parts = {}
+		if count > 0 then
+			local stops = #plan.stops
+			parts[1] = (count == 1 and "1 mark" or ("%d marks"):format(count)) .. ", " .. (stops == 1 and "1 stop" or ("%d stops"):format(stops))
+		end
+		if waits > 0 then
+			table.insert(parts, ("%d not open yet"):format(waits))
+		end
+		text = "Route: " .. table.concat(parts, ", ")
+		local step = ns.Travel.StepText(nextStep)
+		if step then
+			text = text .. ". Next: " .. step
+		end
+	end
+	table.insert(specs, { kind = "line", text = text, color = Grey(), isRoute = true })
+	table.insert(specs, { kind = "gap" })
+end
+
+local function Keys(prefix, list, field)
+	local keys = {}
+	for _, item in ipairs(list) do
+		table.insert(keys, prefix .. (field and item[field] or item))
+	end
+	return keys
 end
 
 local function Specs()
@@ -661,6 +1224,7 @@ local function Specs()
 	for _, item in ipairs(marked) do
 		ignored[item.questID] = nil
 	end
+	AddRouteLine(specs)
 	local timed = UntrackedTimers(tracked)
 	if timed[1] and AddHeader(specs, "timers", QUEST_TIMERS) then
 		for _, questID in ipairs(timed) do
@@ -672,18 +1236,18 @@ local function Specs()
 			end
 		end
 	end
-	if tracked[1] and AddHeader(specs, "quests", TRACKER_HEADER_QUESTS) then
+	if tracked[1] and AddHeader(specs, "quests", TRACKER_HEADER_QUESTS, false, Keys("q", tracked)) then
 		for _, questID in ipairs(tracked) do
 			AddQuest(specs, questID, mapID)
 		end
 	end
-	if marked[1] and AddHeader(specs, "marked", "To pick up") then
+	if marked[1] and AddHeader(specs, "marked", "To pick up", false, Keys("p", marked, "questID")) then
 		for _, item in ipairs(marked) do
 			AddPickUp(specs, item, mapID, true)
 		end
 	end
 	local things = Things()
-	if things[1] and AddHeader(specs, "things", "Tracked") then
+	if things[1] and AddHeader(specs, "things", "Tracked", false, Keys("m", things, "id")) then
 		for _, item in ipairs(things) do
 			AddThing(specs, item, mapID)
 		end
@@ -741,8 +1305,23 @@ local function Row(index)
 	row.icon.disc:SetAtlas("UI-QuestPoi-QuestNumber-SuperTracked")
 	row.icon.disc:SetSize(ICON_SIZE + 8, ICON_SIZE + 8)
 	row.icon.disc:SetPoint("CENTER")
+	-- Under the mouse, a faint ring: the mark is a button.
+	row.icon.ring = row.icon:CreateTexture(nil, "HIGHLIGHT")
+	row.icon.ring:SetAtlas("common-roundhighlight")
+	row.icon.ring:SetSize(ICON_SIZE + 10, ICON_SIZE + 10)
+	row.icon.ring:SetPoint("CENTER")
+	row.icon.ring:SetBlendMode("ADD")
+	-- Its place in your route.
+	row.icon.number = row.icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	row.icon.number:SetPoint("BOTTOMRIGHT", 4, -3)
 	row.icon:SetScript("OnClick", function(self)
-		if self.onClick then
+		local spec = self:GetParent().spec
+		if IsShiftKeyDown() and spec and spec.routeKey then
+			if spec.beforeRoute then
+				spec.beforeRoute()
+			end
+			ToggleRoute(spec.routeKey)
+		elseif self.onClick then
 			self.onClick()
 		end
 	end)
@@ -764,15 +1343,42 @@ local function Row(index)
 			self.spec.onClick(self, button)
 		end
 	end)
+	-- With the route in your own order, drag a line onto another to move it there.
+	row:RegisterForDrag("LeftButton")
+	row:SetScript("OnDragStart", function(self)
+		if IsManual() and self.spec and self.spec.number then
+			dragging = self.spec.routeKey
+			SetCursor("UI_MOVE_CURSOR")
+		end
+	end)
+	row:SetScript("OnDragStop", function()
+		local key = dragging
+		dragging = nil
+		ResetCursor()
+		if not key then
+			return
+		end
+		for _, other in ipairs(rows) do
+			if other:IsShown() and other:IsMouseOver() and other.spec and other.spec.number then
+				MoveInRoute(key, other.spec.routeKey)
+				return
+			end
+		end
+	end)
 	row:SetScript("OnEnter", function(self)
 		if self.spec and (self.spec.kind == "title" or self.spec.kind == "pickup") then
 			Paint(self.text, WHITE)
+		elseif self.spec and self.spec.kind == "header" and self.spec.routeKeys and self.spec.routeKeys[1] then
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText("Click: fold or unfold\nShift-click: put all of these in your route, or take them out", 1, 1, 1, 1, true)
+			GameTooltip:Show()
 		end
 	end)
 	row:SetScript("OnLeave", function(self)
 		if self.spec and (self.spec.kind == "title" or self.spec.kind == "pickup") then
 			Paint(self.text, self.spec.color or Yellow())
 		end
+		GameTooltip:Hide()
 	end)
 	rows[index] = row
 	return row
@@ -822,6 +1428,7 @@ local function Fill(row, spec, width)
 	row.icon:EnableMouse(spec.onIcon ~= nil)
 	row.icon.glow:SetShown(spec.isGuided == true)
 	row.icon.disc:SetShown(spec.isGuided == true)
+	row.icon.number:SetText(spec.number and tostring(spec.number) or "")
 	row.icon:SetPoint("TOPLEFT", 0, 0)
 	row.icon:Show()
 	row.text:SetFontObject(HeaderFont())
@@ -935,6 +1542,12 @@ local function Make()
 		elapsed = 0
 		if IsPlayerMoving() and Saved().guide then
 			UpdateGuide()
+		elseif IsPlayerMoving() and Route()[1] and not Saved().routeHeld then
+			UpdateGuide() -- the route ordered again from where you are now
+			local shown = RouteShown()
+			if shown ~= routeShown then
+				ns.DrawTracker()
+			end
 		end
 		if IsPlayerMoving() and not Folds().nearby then
 			local zone = ZoneHere()
@@ -949,11 +1562,83 @@ local function Make()
 	end)
 end
 
+-- Ways found on the walking map: the route is ordered again on them.
+ns.Travel.OnChange(function(isNew)
+	if tracker and IsOn() and Route()[1] then
+		plan.at = 0 -- looked at again on the new times: the order improved, or planned anew once all are known
+		if isNew then
+			plan.signature = nil
+		end
+		ns.DrawTracker()
+	end
+end)
+
+-- /journal route: the route's stops in chat, in order, each with where the route chose to do it.
+function ns.PrintRoute()
+	if not Route()[1] then
+		ns.Print("Your route is empty. Shift-click a mark in the tracker to put it in.")
+		return
+	end
+	PlanRoute(true)
+	ns.PrintRouteWhenPlanned()
+end
+
+-- A long route is planned over a few frames: printed once it is.
+function ns.PrintRouteWhenPlanned()
+	if ns.Travel.IsPlanning() then
+		C_Timer.After(0.1, ns.PrintRouteWhenPlanned)
+		return
+	end
+	ns.Print("Route:")
+	for index, stop in ipairs(plan.stops) do
+		local title = stop.questID and ns.QUEST_INFO[stop.questID] and ns.QUEST_INFO[stop.questID][1]
+		local who = stop.place and stop.place.giver
+		local what, name
+		if stop.key:find(":pick$") then
+			what = ("Pick up %s"):format(title or "a quest")
+		elseif stop.key:find(":in$") then
+			what = ("Hand in %s"):format(title or "a quest")
+		elseif stop.key:find(":do%d+$") then
+			local goal = ns.QuestGoalNames(stop.questID)[tonumber(stop.key:match(":do(%d+)$"))]
+			-- an item by its name; else what is at the place chosen (one of those an objective names)
+			name = goal and (goal.itemID and goal.name or who or goal.name) or "an objective"
+			what = ("%s: %s"):format(title or "A quest", name)
+		else
+			local thing = FindThing(stop.key:sub(2))
+			what = thing and (thing.entry.title or thing.entry.name) or "A mark"
+		end
+		local mark = plan.numbers[stop.route]
+		local after = ""
+		if stop.exit then -- an escort: where it leads, at once
+			local goal = ns.QuestGoalNames(stop.questID)[1]
+			after = (", then at once: %s, %s"):format(goal and (goal.itemID and goal.name or stop.exit.place.giver or goal.name) or "its objective", ns.WhereText(stop.exit.place))
+		end
+		ns.Print(("%d. %s%s%s, %s%s"):format(index, mark and ("Mark %d: "):format(mark) or "", what, who and who ~= what and who ~= name and (" (" .. who .. ")") or "", stop.place and ns.WhereText(stop.place) or "?", after))
+	end
+	for key, reason in pairs(plan.waiting or {}) do
+		local questID = tonumber(key:sub(2))
+		local title = questID and ns.QUEST_INFO[questID] and ns.QUEST_INFO[questID][1]
+		ns.Print(("Not open yet: %s (%s)"):format(title or key, reason))
+	end
+end
+
+-- A route setting changed: ordered again.
+function ns.RedrawRoute()
+	plan.signature = nil
+	ns.DrawTracker()
+end
+
 function ns.DrawTracker()
 	if not tracker or not IsOn() then
 		return
 	end
 	UpdateGuide()
+	if Route()[1] then
+		PlanRoute() -- the numbers, also while the arrow is on one mark
+	else
+		plan = { stops = {}, numbers = {}, at = 0 }
+	end
+	routeShown = RouteShown()
 	local specs = Specs()
 	local width, y, items = tracker:GetWidth(), 0, {}
 	local itemRoom = 0
@@ -1026,8 +1711,100 @@ function ns.ApplyTracker(isOn)
 	end
 end
 
+-- A quest that leaves the log without being handed in was abandoned: you don't want to do it. It goes
+-- out of the route, its marks go, and it is left out of "Pick-ups nearby" until you track or mark it
+-- again. Its pages in the book stay. Asked a moment later, as the hand-in and the removal come in
+-- either order, and a quest done again leaves no completed flag.
+local handedIn = {}
+local function OnRemoved(questID)
+	C_Timer.After(1, function()
+		if handedIn[questID] or C_QuestLog.IsQuestFlaggedCompleted(questID) or C_QuestLog.IsOnQuest(questID) then
+			handedIn[questID] = nil
+			return
+		end
+		Ignored()[questID] = true
+		Picked()[questID] = nil
+		ns.ForgetQuestMarks(questID)
+		local route = Route()
+		for index = #route, 1, -1 do
+			if route[index] == "q" .. questID or route[index] == "p" .. questID then
+				table.remove(route, index)
+			end
+		end
+		Ask()
+	end)
+end
+
+-- On the flight map, where the route flies you glows: lit as the map lights a flight point under the
+-- mouse, with a soft pulse of the same light round it. Only shown: you choose the flight yourself.
+local TAXI_HIGHLIGHT = 137034 -- the flight map's own light on a flight point (Interface\\TaxiFrame\\UI-Taxi-Icon-Highlight)
+local flightGlow, litButton
+local function HideFlight()
+	if flightGlow then
+		flightGlow:Hide()
+	end
+	if litButton then
+		litButton:UnlockHighlight()
+		litButton = nil
+	end
+end
+local function ShowFlight()
+	HideFlight()
+	local name = IsOn() and nextStep and nextStep.kind == "fly" and nextStep.name
+	if not name or not NumTaxiNodes then
+		return
+	end
+	for index = 1, NumTaxiNodes() do
+		local button = _G["TaxiButton" .. index]
+		if button and button:IsShown() and TaxiNodeName(index) == name and TaxiNodeGetType(index) == "REACHABLE" then
+			if not flightGlow then
+				flightGlow = CreateFrame("Frame", nil, TaxiFrame)
+				local light = flightGlow:CreateTexture(nil, "ARTWORK")
+				light:SetAllPoints()
+				light:SetTexture(TAXI_HIGHLIGHT)
+				light:SetBlendMode("ADD")
+				local pulse = flightGlow:CreateAnimationGroup()
+				pulse:SetLooping("BOUNCE")
+				local fade = pulse:CreateAnimation("Alpha")
+				fade:SetFromAlpha(1)
+				fade:SetToAlpha(0.3)
+				fade:SetDuration(0.8)
+				fade:SetSmoothing("IN_OUT")
+				pulse:Play()
+			end
+			local size = button:GetWidth() * 2.2
+			flightGlow:SetSize(size, size)
+			flightGlow:SetFrameLevel(math.max(button:GetFrameLevel() - 1, 0))
+			flightGlow:ClearAllPoints()
+			flightGlow:SetPoint("CENTER", button)
+			flightGlow:Show()
+			button:LockHighlight()
+			litButton = button
+			return
+		end
+	end
+end
+
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, a, b)
+	if event == "TAXIMAP_OPENED" then
+		ShowFlight()
+		return
+	elseif event == "TAXIMAP_CLOSED" then
+		HideFlight()
+		return
+	end
+	if event == "QUEST_TURNED_IN" and tonumber(a) then
+		handedIn[tonumber(a)] = true
+	elseif event == "QUEST_REMOVED" and tonumber(a) then
+		OnRemoved(tonumber(a))
+	end
+	if event == "QUEST_ACCEPTED" then
+		local questID = tonumber(b) or tonumber(a) -- (log index and quest, or the quest alone, as clients have it)
+		if questID and IsEscort(questID) then
+			acceptedAt[questID] = GetTime()
+		end
+	end
 	if event == "PLAYER_LOGIN" then
 		if IsOn() then
 			ns.ApplyTracker(true)
@@ -1056,7 +1833,7 @@ events:SetScript("OnEvent", function(_, event)
 		Ask()
 	end
 end)
-for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN", "QUEST_WATCH_LIST_CHANGED", "QUEST_LOG_UPDATE",
+for _, event in ipairs({ "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN", "QUEST_WATCH_LIST_CHANGED", "QUEST_LOG_UPDATE",
 	"QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "SUPER_TRACKING_CHANGED", "PLAYER_CONTROL_GAINED", "BAG_UPDATE_DELAYED" }) do
 	events:RegisterEvent(event)
 end

@@ -1,0 +1,913 @@
+-- Walking paths on the walking map (navmesh) of WoW Forever: where you can walk, round buildings, rocks,
+-- cliffs and water, up stairs and ramps. The map is forever-db's ForeverDB_Nav (github.com/foreverfraddons/
+-- forever-db, GPL-3.0), built from the game's own world files with Recast; Journal carries its own copy in
+-- three load-on-demand addons (tools/fetch_nav.py): Journal_Nav_EasternKingdoms, Journal_Nav_Kalimdor and
+-- Journal_Nav_Instances, each loaded the first time a path is wanted there. This reader follows forever-db's
+-- reference reader (tools/navmesh/NavMesh_reference.lua, EyeKneed's, "copy it freely"): its tile format,
+-- A* and string pulling, with the hand-made links (tower stairs, bridge ends) its README describes.
+-- Searches run a few milliseconds a frame, so a long one never stalls the game; lengths are kept.
+local _, ns = ...
+
+local Nav = {}
+ns.Nav = Nav
+
+local ADDONS = { [0] = "Journal_Nav_EasternKingdoms", [1] = "Journal_Nav_Kalimdor" } -- any other map: Journal_Nav_Instances
+local BUDGET = 4 -- milliseconds a frame for searching
+local MAX_TILES = 60 -- tiles kept unpacked (about 0.4 MB each), the least used go first
+local MAX_NODES = 40000 -- polygons looked at before a search gives up
+local COST = { [1] = 1, [2] = 3, [3] = 1 } -- per yard: ground, deep water (swimming), road
+local LINK_SNAP = 4 -- yards between a link's end and the floor it joins
+local KEY = 2 -- yards: spots this close count as the same, for the lengths kept
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local DEC = {}
+for k = 1, 64 do
+	DEC[B64:byte(k)] = k - 1
+end
+local byte, floor, sqrt, huge, abs, min, max = string.byte, math.floor, math.sqrt, math.huge, math.abs, math.min, math.max
+
+-- The data
+
+local tried = {}
+local function Data(inst)
+	local d = JournalNav and JournalNav[inst]
+	if d then
+		return d
+	end
+	local addon = ADDONS[inst] or "Journal_Nav_Instances"
+	if tried[addon] or InCombatLockdown() then -- a big file: never loaded in a fight
+		return nil
+	end
+	tried[addon] = true
+	local Load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+	if Load then
+		pcall(Load, addon)
+	end
+	return JournalNav and JournalNav[inst]
+end
+
+-- Heights: the game says where a creature or object stands on the map, never how high; forever-db's spawn
+-- heights do. [inst] = { [cell] = { x, y, z, ... } }, made the first time a map's heights are wanted.
+local CELL = 16 -- yards
+local NEAR_SPAWN = 4 -- yards from a spawn that take its height
+local heightCells = {}
+local function HeightCells(inst)
+	if heightCells[inst] == nil then
+		local list = Data(inst) and JournalNavHeights and JournalNavHeights[inst]
+		local cells = false
+		if list then
+			cells = {}
+			for i = 1, #list - 2, 3 do
+				local key = floor(list[i] / CELL) * 4096 + floor(list[i + 1] / CELL)
+				local cell = cells[key] or {}
+				cells[key] = cell
+				cell[#cell + 1], cell[#cell + 2], cell[#cell + 3] = list[i], list[i + 1], list[i + 2]
+			end
+		end
+		heightCells[inst] = cells
+	end
+	return heightCells[inst] or nil
+end
+
+-- The height of what stands at a spot (a quest giver, an herb), or nil when nothing known stands there.
+function Nav.Height(inst, x, y)
+	local cells = HeightCells(inst)
+	if not cells then
+		return nil
+	end
+	local best, z = NEAR_SPAWN * NEAR_SPAWN, nil
+	local cx, cy = floor(x / CELL), floor(y / CELL)
+	for dx = -1, 1 do
+		for dy = -1, 1 do
+			local cell = cells[(cx + dx) * 4096 + cy + dy]
+			for i = 1, cell and #cell or 0, 3 do
+				local d = (cell[i] - x) ^ 2 + (cell[i + 1] - y) ^ 2
+				if d <= best then
+					best, z = d, cell[i + 2]
+				end
+			end
+		end
+	end
+	return z
+end
+
+-- Whether a map has a walking map, loading it if need be.
+function Nav.Has(inst)
+	return Data(inst) ~= nil
+end
+
+-- Whether a map's walking map is known not to be there (no addon, or no such map).
+local function Missing(inst)
+	local addon = ADDONS[inst] or "Journal_Nav_Instances"
+	return tried[addon] and not (JournalNav and JournalNav[inst])
+end
+
+local function Num(s, p, n)
+	local v, m = 0, 1
+	for k = 0, n - 1 do
+		v = v + DEC[byte(s, p + k)] * m
+		m = m * 64
+	end
+	return v
+end
+
+local function TileKey(tx, ty)
+	return tx * 64 + ty
+end
+-- a polygon's id: tile key * 65536 + polygon (some tiles have more than 4,095 polygons)
+
+-- The search under way runs a few milliseconds a frame: Pause lets the frame go on once its share is
+-- spent. Anywhere else (a floor, a height wanted at once; the tests) it does nothing.
+local workerCo, frameStart = nil, 0
+local function Pause()
+	if workerCo and coroutine.running() == workerCo and debugprofilestop() - frameStart > BUDGET then
+		coroutine.yield()
+	end
+end
+
+local function Decode(inst, tx, ty)
+	local d = Data(inst)
+	local s = d and d.tiles[tx .. "_" .. ty]
+	if not s then
+		return false
+	end
+	local T = d.tile
+	local X1, Y1 = d.o - ty * T, d.o - tx * T
+	local nv, np, zb = Num(s, 1, 3), Num(s, 4, 3), Num(s, 7, 3) - 2048
+	local iw = nv > 4095 and 3 or 2
+	local p = 10
+	local vx, vy, vz = {}, {}, {}
+	for k = 1, nv do
+		vx[k] = X1 - Num(s, p, 2) / 2
+		vy[k] = Y1 - Num(s, p + 2, 2) / 2
+		vz[k] = zb + Num(s, p + 4, 3) / 2
+		p = p + 7
+	end
+	local pa, ps, pn, pi = {}, {}, {}, {}
+	local cx, cy, cz = {}, {}, {}
+	local edge, ne, bucket = {}, {}, {}
+	local BS = T / 16
+	for k = 1, np do
+		if k % 64 == 0 then
+			Pause()
+		end
+		local h = DEC[byte(s, p)]
+		p = p + 1
+		local area, n = h % 4, floor(h / 4) + 3
+		pa[k], ps[k], pn[k] = area, #pi + 1, n
+		local sx, sy, sz = 0, 0, 0
+		local x0, x1, y0, y1 = huge, -huge, huge, -huge
+		for _ = 1, n do
+			local v = Num(s, p, iw) + 1
+			p = p + iw
+			pi[#pi + 1] = v
+			sx, sy, sz = sx + vx[v], sy + vy[v], sz + vz[v]
+			x0, x1, y0, y1 = min(x0, vx[v]), max(x1, vx[v]), min(y0, vy[v]), max(y1, vy[v])
+		end
+		cx[k], cy[k], cz[k] = sx / n, sy / n, sz / n
+		for j = 1, n do -- neighbours inside the tile: the same edge
+			local slot = ps[k] + j - 1
+			local a, b = pi[slot], pi[ps[k] + (j % n)]
+			local ek = a < b and a * 65536 + b or b * 65536 + a
+			local o = edge[ek]
+			if o then
+				ne[slot] = floor(o / 8)
+				ne[ps[floor(o / 8)] + (o % 8)] = k
+				edge[ek] = nil
+			else
+				ne[slot] = 0
+				edge[ek] = k * 8 + (j - 1)
+			end
+		end
+		for r = max(0, floor((X1 - x1) / BS)), min(15, floor((X1 - x0) / BS)) do -- 16 x 16 buckets a tile
+			for q = max(0, floor((Y1 - y1) / BS)), min(15, floor((Y1 - y0) / BS)) do
+				local bk = r * 16 + q
+				bucket[bk] = bucket[bk] or {}
+				table.insert(bucket[bk], k)
+			end
+		end
+	end
+	return { inst = inst, tx = tx, ty = ty, X1 = X1, Y1 = Y1, T = T, vx = vx, vy = vy, vz = vz, pa = pa, ps = ps, pn = pn,
+		pi = pi, cx = cx, cy = cy, cz = cz, ne = ne, bucket = bucket, np = np, cross = {}, links = {} }
+end
+
+local tiles, used, nUsed, clock = {}, {}, 0, 0
+local function Tile(inst, tx, ty)
+	tiles[inst] = tiles[inst] or {}
+	local list, k = tiles[inst], TileKey(tx, ty)
+	local v = list[k]
+	if v == nil then
+		v = Decode(inst, tx, ty)
+		list[k] = v
+		if v then
+			nUsed = nUsed + 1
+			if nUsed > MAX_TILES then
+				local oi, ok, ot
+				for i2, l2 in pairs(tiles) do
+					for k2, u in pairs(l2) do
+						if u and used[u] and (not ot or used[u] < ot) then
+							oi, ok, ot = i2, k2, used[u]
+						end
+					end
+				end
+				if ok then
+					used[tiles[oi][ok]] = nil
+					tiles[oi][ok] = nil
+					nUsed = nUsed - 1
+				end
+			end
+		end
+	end
+	if v then
+		clock = clock + 1
+		used[v] = clock
+	end
+	return v or nil
+end
+
+local function TileOf(inst, x, y)
+	local d = Data(inst)
+	if d then
+		return floor((d.o - y) / d.tile), floor((d.o - x) / d.tile)
+	end
+end
+
+local function Inside(t, k, x, y)
+	local n, s0 = t.pn[k], t.ps[k]
+	local pos, neg = false, false
+	for j = 0, n - 1 do
+		local a, b = t.pi[s0 + j], t.pi[s0 + ((j + 1) % n)]
+		local c = (t.vx[b] - t.vx[a]) * (y - t.vy[a]) - (t.vy[b] - t.vy[a]) * (x - t.vx[a])
+		if c > 0.01 then
+			pos = true
+		elseif c < -0.01 then
+			neg = true
+		end
+		if pos and neg then
+			return false
+		end
+	end
+	return true
+end
+
+local function EdgeDistance(t, k, x, y)
+	if Inside(t, k, x, y) then
+		return 0
+	end
+	local n, s0 = t.pn[k], t.ps[k]
+	local best = huge
+	for j = 0, n - 1 do
+		local a, b = t.pi[s0 + j], t.pi[s0 + ((j + 1) % n)]
+		local ax, ay, dx, dy = t.vx[a], t.vy[a], t.vx[b] - t.vx[a], t.vy[b] - t.vy[a]
+		local l2 = dx * dx + dy * dy
+		local u = l2 > 0 and max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) or 0
+		best = min(best, sqrt((ax + u * dx - x) ^ 2 + (ay + u * dy - y) ^ 2))
+	end
+	return best
+end
+
+-- The polygon under a spot: on the floor nearest z when given, else the lowest; else the nearest within 40 yards.
+local function Locate(inst, x, y, z)
+	local tx, ty = TileOf(inst, x, y)
+	local t = tx and Tile(inst, tx, ty)
+	if not t then
+		return nil
+	end
+	local BS = t.T / 16
+	local r, q = floor((t.X1 - x) / BS), floor((t.Y1 - y) / BS)
+	local best, bz
+	for _, k in ipairs(t.bucket[r * 16 + q] or {}) do
+		if Inside(t, k, x, y) then
+			local dz = z and abs(t.cz[k] - z) or t.cz[k]
+			if not best or dz < bz then
+				best, bz = k, dz
+			end
+		end
+	end
+	if not best then
+		local bd = 40 * 40
+		for dr = -1, 1 do
+			for dq = -1, 1 do
+				if r + dr >= 0 and r + dr < 16 and q + dq >= 0 and q + dq < 16 then
+					for _, k in ipairs(t.bucket[(r + dr) * 16 + (q + dq)] or {}) do
+						local d2 = (t.cx[k] - x) ^ 2 + (t.cy[k] - y) ^ 2
+						if d2 < bd then
+							best, bd = k, d2
+						end
+					end
+				end
+			end
+		end
+	end
+	if best then
+		return TileKey(tx, ty) * 65536 + best, t, best
+	end
+end
+
+-- Every polygon under a spot (one a floor), the one nearest z if given; else those within 12 yards.
+local NEAR_CLIMB = 15 -- yards of height a polygon near a spot off the map may be from it
+local function Candidates(inst, x, y, z)
+	local tx, ty = TileOf(inst, x, y)
+	local t = tx and Tile(inst, tx, ty)
+	if not t then
+		return nil
+	end
+	local BS = t.T / 16
+	local r, q = floor((t.X1 - x) / BS), floor((t.Y1 - y) / BS)
+	local out, best, bz = {}, nil, nil
+	for _, k in ipairs(t.bucket[r * 16 + q] or {}) do
+		if Inside(t, k, x, y) then
+			out[#out + 1] = { TileKey(tx, ty) * 65536 + k, t, k }
+			if z and (not bz or abs(t.cz[k] - z) < bz) then
+				best, bz = #out, abs(t.cz[k] - z)
+			end
+		end
+	end
+	if best and bz <= NEAR_CLIMB then
+		return { out[best] }
+	elseif out[1] and not best then
+		return out
+	end
+	-- not on the map (a vendor behind a counter, a vein at the foot of a cliff, a lift's top over the ground
+	-- far below): what is near on that floor, nearest first; else the floor under it after all
+	local near = {}
+	for dr = -1, 1 do
+		for dq = -1, 1 do
+			if r + dr >= 0 and r + dr < 16 and q + dq >= 0 and q + dq < 16 then
+				for _, k in ipairs(t.bucket[(r + dr) * 16 + (q + dq)] or {}) do
+					local d = EdgeDistance(t, k, x, y)
+					local climb = z and abs(t.cz[k] - z) or 0
+					if d <= 12 and climb <= NEAR_CLIMB then -- near, and on your floor: not the roof above, nor the ground below
+						near[#near + 1] = { TileKey(tx, ty) * 65536 + k, t, k, d + climb / 2 }
+					end
+				end
+			end
+		end
+	end
+	if not near[1] and best then
+		return { out[best] }
+	elseif not near[1] then
+		local id, t2, k2 = Locate(inst, x, y, z)
+		return id and { { id, t2, k2 } } or nil
+	end
+	table.sort(near, function(a, b)
+		return a[4] < b[4]
+	end)
+	local list = {}
+	for k = 1, min(8, #near) do
+		list[k] = near[k]
+	end
+	return list
+end
+
+-- The hand-made links: by the tile each end lies in. A link is { x, y, z, x, y, z, ... }, walked either way.
+local linkEnds = {}
+local function LinkEnds(inst)
+	if linkEnds[inst] then
+		return linkEnds[inst]
+	end
+	local d, byTile = Data(inst), {}
+	for _, link in ipairs(d and d.links or {}) do
+		local n = #link / 3
+		if n >= 2 then
+			local length = 0
+			for j = 2, n do
+				length = length + sqrt((link[j * 3 - 2] - link[j * 3 - 5]) ^ 2 + (link[j * 3 - 1] - link[j * 3 - 4]) ^ 2)
+			end
+			for _, at in ipairs({ 1, n }) do
+				local x, y, z = link[at * 3 - 2], link[at * 3 - 1], link[at * 3]
+				local tx, ty = TileOf(inst, x, y)
+				local key = TileKey(tx, ty)
+				byTile[key] = byTile[key] or {}
+				table.insert(byTile[key], { link = link, at = at, other = at == 1 and n or 1, x = x, y = y, z = z, length = length })
+			end
+		end
+	end
+	linkEnds[inst] = byTile
+	return byTile
+end
+
+-- The links leaving a polygon: { id, tile, polygon, link points in walking order, length }.
+local function LinksOf(t, k)
+	local cached = t.links[k]
+	if cached then
+		return cached
+	end
+	local list = {}
+	for _, e in ipairs(LinkEnds(t.inst)[TileKey(t.tx, t.ty)] or {}) do
+		if Inside(t, k, e.x, e.y) and abs(t.cz[k] - e.z) <= LINK_SNAP + 2 then
+			local link, o = e.link, e.other
+			local id, u, k2 = Locate(t.inst, link[o * 3 - 2], link[o * 3 - 1], link[o * 3])
+			if id and abs(u.cz[k2] - link[o * 3]) <= LINK_SNAP + 2 then
+				local points, step = {}, e.at == 1 and 1 or -1
+				for j = e.at, o, step do
+					points[#points + 1] = { x = link[j * 3 - 2], y = link[j * 3 - 1] }
+				end
+				list[#list + 1] = { id, u, k2, points = points, length = e.length }
+			end
+		end
+	end
+	t.links[k] = list
+	return list
+end
+
+-- Neighbours across the tile's edges: edges on the border line, matched with the next tile's.
+local function BorderLinks(t, k)
+	local c = t.cross[k]
+	if c then
+		return c
+	end
+	c = {}
+	t.cross[k] = c
+	local n, s0, T = t.pn[k], t.ps[k], t.T
+	for j = 0, n - 1 do
+		local a, b = t.pi[s0 + j], t.pi[s0 + ((j + 1) % n)]
+		local ax, ay, bx, by = t.vx[a], t.vy[a], t.vx[b], t.vy[b]
+		local side
+		if abs(ax - t.X1) < 0.6 and abs(bx - t.X1) < 0.6 then
+			side = "n"
+		elseif abs(ax - (t.X1 - T)) < 0.6 and abs(bx - (t.X1 - T)) < 0.6 then
+			side = "s"
+		elseif abs(ay - t.Y1) < 0.6 and abs(by - t.Y1) < 0.6 then
+			side = "e"
+		elseif abs(ay - (t.Y1 - T)) < 0.6 and abs(by - (t.Y1 - T)) < 0.6 then
+			side = "w"
+		end
+		if side then
+			local ntx, nty = t.tx, t.ty
+			if side == "n" then
+				nty = nty - 1
+			elseif side == "s" then
+				nty = nty + 1
+			elseif side == "e" then
+				ntx = ntx - 1
+			else
+				ntx = ntx + 1
+			end
+			local u = Tile(t.inst, ntx, nty)
+			if u then
+				local horizontal = side == "n" or side == "s"
+				local lo, hi
+				if horizontal then
+					lo, hi = min(ay, by), max(ay, by)
+				else
+					lo, hi = min(ax, bx), max(ax, bx)
+				end
+				local za = (t.vz[a] + t.vz[b]) / 2
+				for k2 = 1, u.np do
+					local n2, s2 = u.pn[k2], u.ps[k2]
+					for j2 = 0, n2 - 1 do
+						local a2, b2 = u.pi[s2 + j2], u.pi[s2 + ((j2 + 1) % n2)]
+						local on
+						if horizontal then
+							on = abs(u.vx[a2] - ax) < 0.8 and abs(u.vx[b2] - ax) < 0.8
+						else
+							on = abs(u.vy[a2] - ay) < 0.8 and abs(u.vy[b2] - ay) < 0.8
+						end
+						if on and abs((u.vz[a2] + u.vz[b2]) / 2 - za) < 3 then
+							local lo2, hi2
+							if horizontal then
+								lo2, hi2 = min(u.vy[a2], u.vy[b2]), max(u.vy[a2], u.vy[b2])
+							else
+								lo2, hi2 = min(u.vx[a2], u.vx[b2]), max(u.vx[a2], u.vx[b2])
+							end
+							local s, e = max(lo, lo2), min(hi, hi2)
+							if e - s > 0.5 then
+								if horizontal then
+									c[#c + 1] = { TileKey(ntx, nty) * 65536 + k2, ntx, nty, k2, ax, s, ax, e }
+								else
+									c[#c + 1] = { TileKey(ntx, nty) * 65536 + k2, ntx, nty, k2, s, ay, e, ay }
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return c
+end
+
+-- Every neighbour: { id, tile, polygon, p1x, p1y, p2x, p2y } through a shared edge, or a link's entry.
+local function Neighbours(t, k)
+	local out = {}
+	local base = TileKey(t.tx, t.ty) * 65536
+	local n, s0 = t.pn[k], t.ps[k]
+	for j = 1, n do
+		local o = t.ne[s0 + j - 1]
+		if o and o > 0 then
+			local a, b = t.pi[s0 + j - 1], t.pi[s0 + (j % n)]
+			out[#out + 1] = { base + o, t, o, t.vx[a], t.vy[a], t.vx[b], t.vy[b] }
+		end
+	end
+	for _, e in ipairs(BorderLinks(t, k)) do
+		local u = Tile(t.inst, e[2], e[3])
+		if u then
+			out[#out + 1] = { e[1], u, e[4], e[5], e[6], e[7], e[8] }
+		end
+	end
+	for _, l in ipairs(LinksOf(t, k)) do
+		out[#out + 1] = { l[1], l[2], l[3], link = l }
+	end
+	return out
+end
+
+local function Push(h, n, f)
+	h[#h + 1] = { n, f }
+	local i = #h
+	while i > 1 do
+		local pp = floor(i / 2)
+		if h[pp][2] <= h[i][2] then
+			break
+		end
+		h[pp], h[i] = h[i], h[pp]
+		i = pp
+	end
+end
+
+local function Pop(h)
+	local top, last = h[1], table.remove(h)
+	if h[1] then
+		h[1] = last
+		local i = 1
+		while true do
+			local l, r, m = i * 2, i * 2 + 1, i
+			if h[l] and h[l][2] < h[m][2] then
+				m = l
+			end
+			if h[r] and h[r][2] < h[m][2] then
+				m = r
+			end
+			if m == i then
+				break
+			end
+			h[m], h[i] = h[i], h[m]
+			i = m
+		end
+	end
+	return top
+end
+
+local function Area(ax, ay, bx, by, cx, cy)
+	return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+end
+
+-- String pulling through the portals (the simple stupid funnel).
+local function Funnel(sx, sy, ex, ey, portals)
+	local pts = { { sx, sy } }
+	local n = #portals
+	local L, R = {}, {}
+	for k = 1, n do
+		L[k], R[k] = portals[k][1], portals[k][2]
+	end
+	L[n + 1], R[n + 1] = { ex, ey }, { ex, ey }
+	local ax, ay = sx, sy
+	local lx, ly, rx, ry = sx, sy, sx, sy
+	local li, ri, i, guard = 0, 0, 1, 0
+	while i <= n + 1 do
+		guard = guard + 1
+		if guard > 4 * (n + 2) then
+			break
+		end
+		local nlx, nly, nrx, nry = L[i][1], L[i][2], R[i][1], R[i][2]
+		local moved = false
+		if Area(ax, ay, rx, ry, nrx, nry) <= 0 then
+			if (ax == rx and ay == ry) or Area(ax, ay, lx, ly, nrx, nry) > 0 then
+				rx, ry, ri = nrx, nry, i
+			else
+				pts[#pts + 1] = { lx, ly }
+				ax, ay = lx, ly
+				rx, ry, ri = ax, ay, li
+				i = li + 1
+				moved = true
+			end
+		end
+		if not moved and Area(ax, ay, lx, ly, nlx, nly) >= 0 then
+			if (ax == lx and ay == ly) or Area(ax, ay, rx, ry, nlx, nly) < 0 then
+				lx, ly, li = nlx, nly, i
+			else
+				pts[#pts + 1] = { rx, ry }
+				ax, ay = rx, ry
+				lx, ly, li = ax, ay, ri
+				i = ri + 1
+				moved = true
+			end
+		end
+		if not moved then
+			i = i + 1
+		end
+	end
+	pts[#pts + 1] = { ex, ey }
+	return pts
+end
+
+-- Your floor, followed as you go: where floors lie over each other (a tower, a lift's top and foot, a
+-- bridge), the one nearest the floor you were last on; nil while that is not known. The walking map is not
+-- loaded for it.
+local FOLLOW = 30 -- yards gone, at most, since the floor you were last on
+local last -- { inst, x, y, z }
+function Nav.Floor(inst, x, y)
+	if not (JournalNav and JournalNav[inst]) then
+		return nil
+	end
+	local list = Candidates(inst, x, y, nil)
+	if not list then
+		return nil
+	end
+	local z
+	if #list == 1 then
+		z = list[1][2].cz[list[1][3]]
+	elseif last and last.inst == inst and (last.x - x) ^ 2 + (last.y - y) ^ 2 <= FOLLOW * FOLLOW then
+		local best = math.huge
+		for _, c in ipairs(list) do
+			local d = abs(c[2].cz[c[3]] - last.z)
+			if d < best then
+				best, z = d, c[2].cz[c[3]]
+			end
+		end
+	end
+	last = z and { inst = inst, x = x, y = y, z = z } or nil
+	return z
+end
+
+-- A walking path from a to b: points { x, y } (without a) and its length in yards; or nil and why:
+-- "none" (no way on foot: a closed room, a mesa only a lift reaches), "off" (a spot off the walking map)
+-- or "far" (the search gave up). In the search under way it pauses as it goes (Pause).
+local function Search(inst, ax, ay, az, bx, by, bz)
+	if not Data(inst) then
+		return nil, "off"
+	end
+	az, bz = az or Nav.Height(inst, ax, ay), bz or Nav.Height(inst, bx, by) -- on the floor of what stands there
+	local A, Bc = Candidates(inst, ax, ay, az), Candidates(inst, bx, by, bz)
+	if not A or not Bc then
+		return nil, "off"
+	end
+	local goal, startSet = {}, {}
+	for _, c in ipairs(Bc) do
+		goal[c[1]] = true
+	end
+	for _, c in ipairs(A) do
+		startSet[c[1]] = true
+	end
+	-- a pocket (a ledge, a closed room) holds few polygons: flood each end a little first, so a way that
+	-- cannot be is known at once rather than after looking at everything else
+	local function Pocket(list, other)
+		local seen, q, h = {}, {}, 1
+		for _, c in ipairs(list) do
+			if not seen[c[1]] then
+				seen[c[1]] = true
+				q[#q + 1] = c
+			end
+		end
+		while q[h] do
+			Pause()
+			if #q > 400 then
+				return false
+			end
+			local c = q[h]
+			h = h + 1
+			if other[c[1]] then
+				return false
+			end
+			for _, e in ipairs(Neighbours(c[2], c[3])) do
+				if not seen[e[1]] then
+					seen[e[1]] = true
+					q[#q + 1] = { e[1], e[2], e[3] }
+				end
+			end
+		end
+		return true
+	end
+	if Pocket(Bc, startSet) or Pocket(A, goal) then
+		return nil, "none"
+	end
+	local g, came, via, nodeT, nodeP, start, closed, heap = {}, {}, {}, {}, {}, {}, {}, {}
+	local function Estimate(t, k)
+		return sqrt((t.cx[k] - bx) ^ 2 + (t.cy[k] - by) ^ 2)
+	end
+	for _, c in ipairs(A) do
+		g[c[1]], nodeT[c[1]], nodeP[c[1]], start[c[1]] = 0, c[2], c[3], true
+		Push(heap, c[1], Estimate(c[2], c[3]))
+	end
+	local seen, found = 0, nil
+	while heap[1] do
+		local cur = Pop(heap)[1]
+		if not closed[cur] then
+			closed[cur] = true
+			if goal[cur] then
+				found = cur
+				break
+			end
+			seen = seen + 1
+			if seen > MAX_NODES then
+				return nil, "far"
+			end
+			Pause()
+			local t, k = nodeT[cur], nodeP[cur]
+			for _, e in ipairs(Neighbours(t, k)) do
+				local id, u, k2 = e[1], e[2], e[3]
+				if not closed[id] then
+					local ng
+					if e.link then
+						ng = g[cur] + e.link.length * COST[1]
+					else
+						local mx, my = (e[4] + e[6]) / 2, (e[5] + e[7]) / 2
+						local d1 = sqrt((mx - t.cx[k]) ^ 2 + (my - t.cy[k]) ^ 2)
+						local d2 = sqrt((u.cx[k2] - mx) ^ 2 + (u.cy[k2] - my) ^ 2)
+						ng = g[cur] + d1 * (COST[t.pa[k]] or 1) + d2 * (COST[u.pa[k2]] or 1)
+					end
+					if not g[id] or ng < g[id] then
+						g[id], came[id], via[id], nodeT[id], nodeP[id] = ng, cur, e, u, k2
+						Push(heap, id, ng + Estimate(u, k2))
+					end
+				end
+			end
+		end
+	end
+	if not found then
+		return nil, "none" -- every way looked at: none leads there
+	end
+	local chain, id = {}, found
+	while not start[id] do
+		chain[#chain + 1] = id
+		id = came[id]
+	end
+	-- pieces between links, each pulled straight through its portals; a link's own points between them
+	local pieces, piece = {}, { sx = ax, sy = ay, portals = {} }
+	for k = #chain, 1, -1 do
+		local e, prev = via[chain[k]], came[chain[k]]
+		if e.link then
+			local points = e.link.points
+			piece.ex, piece.ey, piece.points = points[1].x, points[1].y, points
+			pieces[#pieces + 1] = piece
+			piece = { sx = points[#points].x, sy = points[#points].y, portals = {} }
+		else
+			local t0, p0 = nodeT[prev], nodeP[prev]
+			local t1, p1 = nodeT[chain[k]], nodeP[chain[k]]
+			local dx, dy = t1.cx[p1] - t0.cx[p0], t1.cy[p1] - t0.cy[p0]
+			if dx * (e[5] - t0.cy[p0]) - dy * (e[4] - t0.cx[p0]) <= 0 then
+				piece.portals[#piece.portals + 1] = { { e[4], e[5] }, { e[6], e[7] } }
+			else
+				piece.portals[#piece.portals + 1] = { { e[6], e[7] }, { e[4], e[5] } }
+			end
+		end
+	end
+	piece.ex, piece.ey = bx, by
+	pieces[#pieces + 1] = piece
+	local out, length, px, py = {}, 0, ax, ay
+	local function Add(x, y)
+		if x ~= px or y ~= py then
+			length = length + sqrt((x - px) ^ 2 + (y - py) ^ 2)
+			out[#out + 1] = { x = x, y = y }
+			px, py = x, y
+		end
+	end
+	for _, p in ipairs(pieces) do
+		local pts = Funnel(p.sx, p.sy, p.ex, p.ey, p.portals)
+		for k = 2, #pts do
+			Add(pts[k][1], pts[k][2])
+		end
+		for k = 2, #(p.points or {}) do
+			Add(p.points[k].x, p.points[k].y)
+		end
+	end
+	return out, length
+end
+
+-- Searches waiting, and the lengths found.
+
+local lengths = {} -- [key] = yards; false: no way on foot; "unknown": a spot off the map, or too far to search
+local queue, queued = {}, {} -- searches waiting, first first; [key] = the search
+local worker, waiting = nil, {} -- the search under way; [key] = callbacks
+local tracer = CreateFrame("Frame")
+local onFound = {} -- functions called when lengths are found (Travel orders again)
+
+local FLOOR = 4 -- yards of height: spots within it are on one floor, for the lengths kept
+local function Height(z)
+	return z and floor(z / FLOOR) or "-"
+end
+
+local function Key(inst, ax, ay, az, bx, by, bz)
+	return ("%d:%d:%d:%s>%d:%d:%s"):format(inst, floor(ax / KEY), floor(ay / KEY), Height(az), floor(bx / KEY), floor(by / KEY), Height(bz))
+end
+
+-- The walking length between two places of one map, if looked for already: yards, false (no way on foot),
+-- "unknown" (a spot off the walking map, or too far to search), or nil (not looked for).
+-- The way back is as long: either way's answer will do, a sure one (a length, or no way) first. A search
+-- that gave up from one end is tried from the other: from a mesa, every way is soon looked at.
+function Nav.Known(inst, ax, ay, az, bx, by, bz)
+	local there, back = lengths[Key(inst, ax, ay, az, bx, by, bz)], lengths[Key(inst, bx, by, bz, ax, ay, az)]
+	if there ~= nil and there ~= "unknown" then
+		return there
+	elseif back ~= nil and back ~= "unknown" then
+		return back
+	elseif there == "unknown" and back == "unknown" then
+		return "unknown"
+	end
+	return nil
+end
+
+-- Whether a map's walking map is there, without loading it: false if it is known to be missing.
+function Nav.MayHave(inst)
+	return not Missing(inst)
+end
+
+local function Run()
+	frameStart = debugprofilestop()
+	while queue[1] or worker do
+		if not worker then
+			local job = table.remove(queue, 1)
+			queued[job.key] = nil
+			worker = { job = job, co = coroutine.create(function()
+				return Search(job.inst, job.ax, job.ay, job.az, job.bx, job.by, job.bz)
+			end) }
+		end
+		workerCo = worker.co
+		local ok, points, length = coroutine.resume(worker.co)
+		workerCo = nil
+		if not ok then -- a fault: kept to be seen (/dump), and on as if not found
+			Nav.lastError, points, length = points, nil, nil
+		end
+		if coroutine.status(worker.co) == "dead" then
+			local job = worker.job
+			worker = nil
+			if points then
+				lengths[job.key] = length
+			elseif length == "none" then
+				lengths[job.key] = false -- no way on foot
+			else
+				lengths[job.key] = "unknown" -- (length: why, when no points)
+			end
+			local backKey = Key(job.inst, job.bx, job.by, job.bz, job.ax, job.ay, job.az)
+			if length == "far" and lengths[backKey] == nil and not queued[backKey] then -- from the other end
+				local back = { key = backKey, inst = job.inst, ax = job.bx, ay = job.by, az = job.bz, bx = job.ax, by = job.ay, bz = job.az }
+				queued[backKey] = back
+				table.insert(queue, 1, back)
+			elseif not points and length ~= "far" then
+				lengths[backKey] = lengths[backKey] == nil and lengths[job.key] or lengths[backKey] -- no way, or off the map: both ways
+			end
+			for _, callback in ipairs(waiting[job.key] or {}) do
+				callback(points, length)
+			end
+			waiting[job.key] = nil
+			for _, f in ipairs(onFound) do
+				f()
+			end
+		end
+		if debugprofilestop() - frameStart > BUDGET then
+			return
+		end
+	end
+	tracer:SetScript("OnUpdate", nil)
+end
+
+-- Asks for a path: callback(points, length) once found (points nil: no way). first: before the others
+-- (the path arrow). Lengths alone are kept; points are only for the callback.
+function Nav.Want(inst, ax, ay, az, bx, by, bz, callback, first)
+	if Missing(inst) then
+		if callback then
+			callback(nil, nil)
+		end
+		return
+	end
+	local key = Key(inst, ax, ay, az, bx, by, bz)
+	if callback then
+		waiting[key] = waiting[key] or {}
+		table.insert(waiting[key], callback)
+	elseif lengths[key] ~= nil or queued[key] or (worker and worker.job.key == key) then
+		return
+	end
+	if queued[key] then
+		if first then -- moved up
+			for index, job in ipairs(queue) do
+				if job.key == key then
+					table.remove(queue, index)
+					table.insert(queue, 1, job)
+					break
+				end
+			end
+		end
+	elseif not (worker and worker.job.key == key) then
+		local job = { key = key, inst = inst, ax = ax, ay = ay, az = az, bx = bx, by = by, bz = bz }
+		queued[key] = job
+		table.insert(queue, first and 1 or #queue + 1, job)
+	end
+	tracer:SetScript("OnUpdate", Run)
+end
+
+-- Drops what waits (the route changed): searches not begun are forgotten, unless someone waits for them.
+function Nav.Clear()
+	for index = #queue, 1, -1 do
+		local job = queue[index]
+		if not waiting[job.key] then
+			table.remove(queue, index)
+			queued[job.key] = nil
+		end
+	end
+end
+
+function Nav.OnFound(f)
+	table.insert(onFound, f)
+end
+
+Nav.Search, Nav.Run = Search, Run -- the tests search at once
