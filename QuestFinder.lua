@@ -635,6 +635,33 @@ end
 -- How far each place is from the player: a function of (map, x, y), x and y from 0 to 1. On
 -- another continent is farther than anywhere on this one. Where the game gives no position (in
 -- an instance), every place is as far, and lists keep their order.
+-- Where a place of a map lies in the world never changes: kept, so lists sorted again and again as you
+-- move ask the game once. { continent, x, y }, or false where the game cannot place it.
+local worldGet, worldOf = nil, {}
+local function WorldOf(map, x, y)
+	local get = C_Map.GetWorldPosFromMapPos
+	if get ~= worldGet then -- (another world: the tests')
+		worldGet, worldOf = get, {}
+	end
+	local byX = worldOf[map]
+	if not byX then
+		byX = {}
+		worldOf[map] = byX
+	end
+	local byY = byX[x]
+	if not byY then
+		byY = {}
+		byX[x] = byY
+	end
+	local world = byY[y]
+	if world == nil then
+		local where, at = get(map, CreateVector2D(x, y))
+		world = at and { where, at.x, at.y } or false
+		byY[y] = world
+	end
+	return world
+end
+
 function ns.DistanceFromPlayer()
 	local here = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
 	local position = here and C_Map.GetWorldPosFromMapPos and CreateVector2D and C_Map.GetPlayerMapPosition(here, "player")
@@ -642,36 +669,53 @@ function ns.DistanceFromPlayer()
 	if position then
 		continent, spot = C_Map.GetWorldPosFromMapPos(here, position)
 	end
+	local sx, sy = spot and spot.x, spot and spot.y
 	return function(map, x, y)
 		if not spot then
 			return 0
 		end
-		local where, at = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
-		return where == continent and at and math.sqrt((at.x - spot.x) ^ 2 + (at.y - spot.y) ^ 2) or math.huge
+		local world = WorldOf(map, x, y)
+		return world and world[1] == continent and math.sqrt((world[2] - sx) ^ 2 + (world[3] - sy) ^ 2) or math.huge
 	end
 end
 
 -- The list nearest the player first; distanceOf(item, Distance) says how far an item is. Equals keep their order.
 function ns.NearestFirst(list, distanceOf)
-	local Distance, sorted = ns.DistanceFromPlayer(), {}
+	local Distance, distance, order = ns.DistanceFromPlayer(), {}, {}
 	for index, item in ipairs(list) do
-		sorted[index] = { item = item, distance = distanceOf(item, Distance), index = index }
+		distance[index], order[index] = distanceOf(item, Distance), index
 	end
-	table.sort(sorted, function(a, b)
-		if a.distance ~= b.distance then
-			return a.distance < b.distance
+	table.sort(order, function(a, b)
+		local da, db = distance[a], distance[b]
+		if da ~= db then
+			return da < db
 		end
-		return a.index < b.index
+		return a < b
 	end)
-	for index, entry in ipairs(sorted) do
-		sorted[index] = entry.item
+	for index, at in ipairs(order) do
+		order[index] = list[at]
 	end
-	return sorted
+	return order
 end
 
 -- Where givers stand, the nearest to the player first: a giver in many towns is named by the closest.
-local function ReadPlaces(list, indexes)
-	local places = {}
+-- The places themselves never change: made once for each list of givers (key: the data's own table), and
+-- only sorted for where you stand now. A new list each time; the places in it are shared, never changed.
+local placesOf = {} -- [list][key] = places
+local function AllPlaces(list, indexes, key)
+	local kept = placesOf[list]
+	if not kept then
+		kept = setmetatable({}, { __mode = "k" })
+		placesOf[list] = kept
+	end
+	local places = key and kept[key]
+	if places then
+		return places
+	end
+	places = {}
+	if type(indexes) == "function" then
+		indexes = indexes()
+	end
 	for _, index in ipairs(indexes or {}) do
 		local giver = list[index]
 		for offset = 2, #giver, 3 do
@@ -679,9 +723,39 @@ local function ReadPlaces(list, indexes)
 			table.insert(places, { giver = giver[1], map = map, x = x / 100, y = y / 100, inside = DungeonAt(map, x, y) })
 		end
 	end
-	return #places > 1 and ns.NearestFirst(places, function(place, Distance)
-		return Distance(place.map, place.x, place.y)
-	end) or places
+	if key then
+		kept[key] = places
+	end
+	return places
+end
+
+local function PlaceDistance(place, Distance)
+	return Distance(place.map, place.x, place.y)
+end
+
+local function ReadPlaces(list, indexes, key)
+	local places = AllPlaces(list, indexes, key)
+	if #places > 1 then
+		return ns.NearestFirst(places, PlaceDistance)
+	end
+	return { places[1] }
+end
+
+-- The nearest of them: ReadPlaces(...)[1], without sorting them all.
+local function NearestPlace(list, indexes, key)
+	local places = AllPlaces(list, indexes, key)
+	if #places <= 1 then
+		return places[1]
+	end
+	local Distance = ns.DistanceFromPlayer()
+	local best, low = nil, nil
+	for _, place in ipairs(places) do
+		local d = Distance(place.map, place.x, place.y)
+		if not best or d < low then
+			best, low = place, d
+		end
+	end
+	return best
 end
 
 -- "Westfall at 42.5, 71.7", or "inside The Deadmines (entrance: Westfall at 42.5, 71.7)".
@@ -693,12 +767,26 @@ end
 local NO_QUEST = {} -- quests the database does not know
 
 function ns.QuestPlaces(questID)
-	return ReadPlaces(ns.QUEST_STARTERS, (ns.QUEST_MAP[questID] or NO_QUEST).at)
+	local at = (ns.QUEST_MAP[questID] or NO_QUEST).at
+	return ReadPlaces(ns.QUEST_STARTERS, at, at)
+end
+
+-- Every place a quest is picked up, in the data's order, not sorted: the list itself, shared, only to read.
+function ns.QuestPlacesKept(questID)
+	local at = (ns.QUEST_MAP[questID] or NO_QUEST).at
+	return AllPlaces(ns.QUEST_STARTERS, at, at)
+end
+
+-- The nearest place a quest is picked up: QuestPlaces(questID)[1], quicker.
+function ns.QuestPlace(questID)
+	local at = (ns.QUEST_MAP[questID] or NO_QUEST).at
+	return NearestPlace(ns.QUEST_STARTERS, at, at)
 end
 
 function ns.FinishPlaces(questID)
 	local quest = ns.QUEST_MAP[questID] or NO_QUEST
-	return ReadPlaces(ns.QUEST_STARTERS, quest.to or quest.at)
+	local at = quest.to or quest.at
+	return ReadPlaces(ns.QUEST_STARTERS, at, at)
 end
 
 -- { name, itemID or nil } for each objective, without its places: quick.
@@ -717,7 +805,9 @@ function ns.QuestGoals(questID)
 	local goals = {}
 	for _, goal in ipairs((ns.QUEST_MAP[questID] or NO_QUEST).goals or {}) do
 		local itemID = goal[1] > 0 and goal[1] or nil
-		local places = ReadPlaces(ns.QUEST_TARGETS, { unpack(goal, 2) })
+		local places = ReadPlaces(ns.QUEST_TARGETS, function()
+			return { unpack(goal, 2) }
+		end, goal)
 		local name -- the item's, else the creature's or object's
 		if itemID then
 			name = ns.ItemName(itemID)

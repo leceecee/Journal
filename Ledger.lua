@@ -60,7 +60,7 @@ local STATUS = {
 
 -- A quest of a zone that is picked up somewhere else: battlegrounds, writs and the like.
 -- Whether a map is the zone or a town inside it.
-local function IsInZone(mapID, name)
+local function ZoneHolds(mapID, name)
 	for _ = 1, 4 do
 		if not mapID then
 			return false
@@ -73,10 +73,29 @@ local function IsInZone(mapID, name)
 	return false
 end
 
+local inZone = {} -- [name][mapID] = whether: maps never move
+local function IsInZone(mapID, name)
+	local kept = inZone[name]
+	if not kept then
+		kept = {}
+		inZone[name] = kept
+	end
+	local known = mapID and kept[mapID]
+	if known == nil and mapID then
+		known = ZoneHolds(mapID, name)
+		kept[mapID] = known
+	end
+	return known or false
+end
+
 -- Where a quest is picked up, preferring the zone of the page: a giver can stand in many places.
+-- The nearest of those in the zone, else the nearest of all.
 local function StartIn(item, questID)
+	if item.kind ~= "zones" then
+		return ns.QuestPlace(questID)
+	end
 	local places = ns.QuestPlaces(questID)
-	for _, place in ipairs(item.kind == "zones" and places or {}) do
+	for _, place in ipairs(places) do
 		if IsInZone(place.map, item.name) then
 			return place
 		end
@@ -84,10 +103,18 @@ local function StartIn(item, questID)
 	return places[1]
 end
 
--- A quest of a zone that nobody there gives: battleground marks, writs and the like.
+-- A quest of a zone that nobody there gives: battleground marks, writs and the like. (StartIn's place is in
+-- the zone exactly when any is: whichever is nearest, it is the same answer, so none is sorted for it.)
 local function IsElsewhere(item, questID)
-	local start = StartIn(item, questID)
-	return item.kind == "zones" and not (start and IsInZone(start.map, item.name))
+	if item.kind ~= "zones" then
+		return false
+	end
+	for _, place in ipairs(ns.QuestPlacesKept(questID)) do
+		if IsInZone(place.map, item.name) then
+			return false
+		end
+	end
+	return true
 end
 
 -- A quest nobody gives, that starts from an item (writs, tokens): in a zone it only comes up

@@ -49,7 +49,14 @@ end
 -- flies, which no way on foot is shorter than; so an order planned on it is checked by finding the ways it
 -- takes, and planned again with them. Returns yards (nil: another continent) and whether the way is found.
 local NEAR = 15 -- yards: so near, a straight line it is
-local navVersion = 0 -- goes up as ways are found
+local navVersion = 0 -- goes up as ways are found that times kept may use
+-- The places whose walks the times kept use (hubs, and every place a way is worked out to): by the walking
+-- map's spot numbers. A walk found between two of them makes those times old; one from where you stand
+-- does not.
+local relevant = {}
+local function Relevant(spot)
+	relevant[ns.Nav.SpotNumber(spot.x, spot.y, spot.z)] = true
+end
 local CLIMB = 6 -- yards of height between two spots that need a way found, however near: a lift's top and foot
 local function Walk(a, b)
 	local straight = Yards(a, b)
@@ -244,6 +251,28 @@ local function ItemReady(itemID)
 end
 
 -- The teleports open to you now, as legs from where you stand: { to, seconds, name, spell, item }.
+-- Where a teleport lands and what it is called never change: kept, by the place it lands (the data's own
+-- table, or the bind Journal remembers) and the spell. Each list is new; the spots in it are shared, never changed.
+local landingOf = setmetatable({}, { __mode = "k" })
+local spellNames = {}
+local function Landing(to)
+	local spot = landingOf[to]
+	if spot == nil then
+		spot = Spot(to) or false
+		landingOf[to] = spot
+	end
+	return spot or nil
+end
+local function SpellName(spellID)
+	local name = spellNames[spellID]
+	if not name then
+		local info = C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(spellID)
+		name = info and info.name
+		spellNames[spellID] = name
+	end
+	return name
+end
+
 local function Teleports()
 	local list = {}
 	for _, teleport in ipairs(ns.TELEPORTS) do
@@ -256,10 +285,9 @@ local function Teleports()
 		else
 			isOpen = IsPlayerSpell(teleport.spell) and SpellReady(teleport.spell) and (not teleport.reagent or C_Item.GetItemCount(teleport.reagent) > 0)
 		end
-		local spot = isAllowed and isOpen and to and Spot(to)
+		local spot = isAllowed and isOpen and to and Landing(to)
 		if spot then
-			local info = C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(teleport.spell)
-			local name = teleport.item and C_Item.GetItemNameByID(teleport.item) or info and info.name
+			local name = teleport.item and C_Item.GetItemNameByID(teleport.item) or SpellName(teleport.spell)
 			table.insert(list, { to = spot, seconds = teleport.cast, name = name, spell = teleport.spell, item = teleport.item })
 		end
 	end
@@ -275,7 +303,42 @@ local function SameSpot(a, b)
 	return a.c == b.c and math.abs(a.x - b.x) < 1 and math.abs(a.y - b.y) < 1 and math.abs((a.z or 0) - (b.z or 0)) < 3
 end
 
+-- Whether the flight points you have are those the network was built for: by their ids, in a list used
+-- again, so asking (each way worked out asks) makes nothing.
+local builtIds, builtSide, idList = {}, nil, {}
+local function SameNodes()
+	local flights = Character().flights
+	local known, side, count = flights and flights.known or {}, Side(), 0
+	for id, node in pairs(ns.TRAVEL_NODES) do
+		if known[node[1]] and (node[2] == "" or node[2] == side) then
+			count = count + 1
+			idList[count] = id
+		end
+	end
+	for index = #idList, count + 1, -1 do
+		idList[index] = nil
+	end
+	table.sort(idList)
+	if side ~= builtSide or #builtIds ~= count then
+		return false
+	end
+	for index = 1, count do
+		if builtIds[index] ~= idList[index] then
+			return false
+		end
+	end
+	return true
+end
+
 local function Network()
+	if network and SameNodes() then
+		return network
+	end
+	builtSide = Side()
+	builtIds = {}
+	for index, id in ipairs(idList) do
+		builtIds[index] = id
+	end
 	local known = KnownNodes()
 	local ids = {}
 	for _, node in ipairs(known) do
@@ -292,6 +355,7 @@ local function Network()
 				return index
 			end
 		end
+		Relevant(spot)
 		table.insert(hubs, spot)
 		legs[#hubs] = {}
 		return #hubs
@@ -355,6 +419,7 @@ local function Slice(co, budget)
 	return true
 end
 
+local WALK = { kind = "walk" } -- how a node is reached on foot (only read)
 local function Ways(from, targets, withTeleports)
 	local net = Network()
 	local hubs, legs = net.hubs, net.legs
@@ -396,24 +461,24 @@ local function Ways(from, targets, withTeleports)
 		end
 		return yards
 	end
-	local function ToTarget(u, target)
+	-- kept by the place (its key made once, not for each hub) and then the hub
+	local function ToTarget(u, target, to, unfoundTo)
 		if u > count then
 			return (Walk(nodes[u], target))
 		elseif nodes[u].c ~= target.c then
 			return nil
 		end
-		local key = ("%d:%.0f:%.0f:%.0f"):format(u, target.x, target.y, target.z or -9999)
-		local known = net.to[key]
+		local known = to[u]
 		if known ~= nil then
 			return known or nil
-		elseif net.unfoundTo[key] then
-			return net.unfoundTo[key]
+		elseif unfoundTo[u] then
+			return unfoundTo[u]
 		end
 		local yards, _, isSure = Walk(nodes[u], target)
 		if isSure then
-			net.to[key] = yards or false
+			to[u] = yards or false
 		else
-			net.unfoundTo[key] = yards
+			unfoundTo[u] = yards
 		end
 		return yards
 	end
@@ -422,7 +487,7 @@ local function Ways(from, targets, withTeleports)
 	for index = 1, total do
 		local yards = Walk(from, nodes[index])
 		best[index] = yards and yards / speed or math.huge
-		how[index] = yards and { kind = "walk" } or nil
+		how[index] = yards and WALK or nil
 		if first[index] and first[index].seconds < best[index] then
 			best[index] = first[index].seconds
 			how[index] = { kind = "teleport", name = first[index].name, spell = first[index].spell, item = first[index].item }
@@ -440,30 +505,42 @@ local function Ways(from, targets, withTeleports)
 			break
 		end
 		done[u] = true
+		local continent = nodes[u].c
 		for v = 1, total do
-			if not done[v] then
+			if not done[v] and nodes[v].c == continent then -- (no walk joins two continents)
 				local yards = Between(u, v)
 				local seconds = yards and low + yards / speed
 				if seconds and seconds < best[v] then
-					best[v], before[v], how[v] = seconds, u, { kind = "walk" }
+					best[v], before[v], how[v] = seconds, u, WALK
 				end
 			end
 		end
 		for _, leg in ipairs(u <= count and legs[u] or {}) do
 			local seconds = low + leg.seconds
 			if seconds < best[leg.to] then
-				best[leg.to], before[leg.to], how[leg.to] = seconds, u, { kind = leg.kind, name = leg.name }
+				best[leg.to], before[leg.to], how[leg.to] = seconds, u, leg -- (its kind and name)
 			end
 		end
 	end
 	local result = {}
 	for index, target in ipairs(targets) do
 		Pause()
+		Relevant(target)
+		local key = ("%.0f:%.0f:%.0f"):format(target.x, target.y, target.z or -9999)
+		local to, unfoundTo = net.to[key], net.unfoundTo[key]
+		if not to then
+			to = {}
+			net.to[key] = to
+		end
+		if not unfoundTo then
+			unfoundTo = {}
+			net.unfoundTo[key] = unfoundTo
+		end
 		local direct = Walk(from, target)
 		local seconds, via = direct and direct / speed or math.huge, nil
 		for u = 1, total do
 			if best[u] < seconds then
-				local yards = ToTarget(u, target)
+				local yards = ToTarget(u, target, to, unfoundTo)
 				if yards and best[u] + yards / speed < seconds then
 					seconds, via = best[u] + yards / speed, u
 				end
@@ -577,8 +654,10 @@ local function Tell(isNew)
 		end
 	end)
 end
-ns.Nav.OnFound(function()
-	navChanged = true
+ns.Nav.OnFound(function(_, a, b)
+	if relevant[a] and relevant[b] then
+		navChanged = true
+	end
 	Tell(false)
 end)
 
@@ -591,11 +670,13 @@ end
 -- Planning a long route takes longer than a frame may: it is sliced, and the tracker shows the last
 -- order meanwhile.
 local PLAN_BUDGET = 4 -- milliseconds a frame
+local BACKGROUND_BUDGET = 1.5 -- milliseconds a frame for a plan only bettered as you walk: begun the frame after
+local planBudget = PLAN_BUDGET
 local planCo, planDone, planResult, planStops = nil, nil, nil, nil
 local planFrame = CreateFrame("Frame")
 local function Resume()
 	local co = planCo
-	if not Slice(co, PLAN_BUDGET) then
+	if not Slice(co, planBudget) then
 		return false
 	end
 	planCo = nil
@@ -793,8 +874,11 @@ local function Plan(stops, options, start, seconds, fixed, insertOrder, initial)
 		return a and seconds[a][b] or start[b]
 	end
 	-- Where a stop may go: after every stop it must follow, before every stop that must follow it.
+	local at = {} -- [stop] = its position now (one table, filled again each time)
 	local function Bounds(s)
-		local at = {}
+		for index = 1, #stops do
+			at[index] = nil
+		end
 		for position, entry in ipairs(order) do
 			at[entry[1]] = position
 		end
@@ -1081,7 +1165,9 @@ local function Order(here, stops, isManual, current, previous)
 	return sorted, cost < FAR and cost or nil
 end
 
-function Travel.Order(stops, isManual, current, previous, done)
+-- isBackground: only where you stand changed (the order bettered as you walk): nothing waits for it, so
+-- it begins the frame after and takes a smaller share of each, never adding to the frame that asked.
+function Travel.Order(stops, isManual, current, previous, done, isBackground)
 	local here = Travel.Here()
 	if not (here and stops[1]) then
 		if done then
@@ -1093,6 +1179,11 @@ function Travel.Order(stops, isManual, current, previous, done)
 	if not done then
 		return Order(here, stops, isManual, current, previous)
 	end
+	if planCo and planBudget == BACKGROUND_BUDGET and not isBackground then
+		sliced[planCo] = nil
+		planCo, planDone, planResult, planStops = nil, nil, nil, nil -- one only bettered as you walked: what you asked for now goes first
+		planFrame:SetScript("OnUpdate", nil)
+	end
 	if planCo then
 		return nil
 	end
@@ -1100,7 +1191,8 @@ function Travel.Order(stops, isManual, current, previous, done)
 		planResult = { Order(here, stops, isManual, current, previous) }
 	end)
 	planDone, planStops = done, stops
-	if Resume() then
+	planBudget = isBackground and BACKGROUND_BUDGET or PLAN_BUDGET
+	if not isBackground and Resume() then
 		return true
 	end
 	planFrame:SetScript("OnUpdate", Resume)

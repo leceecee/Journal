@@ -218,7 +218,7 @@ local function Nearby(zone, marked)
 		isMarked[item.questID] = true
 	end
 	for _, questID in ipairs(zone and ns.ReadyQuestIDs(zone) or {}) do
-		local info, place = ns.QUEST_INFO[questID], ns.QuestPlaces(questID)[1]
+		local info, place = ns.QUEST_INFO[questID], ns.QuestPlace(questID)
 		local isAgain = info and info[6] and (C_QuestLog.IsQuestFlaggedCompleted(questID) or ns.EverHandedIn(questID))
 		if place and not isMarked[questID] and not isAgain and not Ignored()[questID] and (not ns.Setting("nearbyAroundLevel") or IsAroundLevel(questID)) then
 			table.insert(list, { questID = questID, place = place })
@@ -658,6 +658,22 @@ local function RouteStops(route)
 	return stops, waiting
 end
 
+-- What the tracker shows of a plan, and where the arrow goes: the marks' numbers, the stops counted, what
+-- is not open yet, and the first stop. A plan done again as you walk is drawn only when one of them changed.
+local function PlanShown(p)
+	local parts, waits = {}, {}
+	for key, number in pairs(p.numbers or {}) do
+		parts[#parts + 1] = key .. "=" .. number
+	end
+	table.sort(parts)
+	for key, reason in pairs(p.waiting or {}) do
+		waits[#waits + 1] = key .. "=" .. tostring(reason)
+	end
+	table.sort(waits)
+	local first = p.stops and p.stops[1]
+	return table.concat(parts, ",") .. "|" .. table.concat(waits, ",") .. "|" .. #(p.stops or {}) .. "|" .. (first and (first.key .. "@" .. tostring(first.spotKey)) or "")
+end
+
 -- Orders the route again, at most every MOVE_CHECK seconds unless what is in it changed.
 local function PlanRoute(force)
 	local stops, waiting = RouteStops()
@@ -676,6 +692,7 @@ local function PlanRoute(force)
 	local fullAt = isSame and plan.fullAt or GetTime()
 	-- Planned a little each frame (a long route takes longer than one may): the last order shown till then.
 	local isAsking = true
+	local isBackground = not force and isSame and IsPlayerMoving() -- only where you stand changed: no one waits
 	local isAtOnce = ns.Travel.Order(stops, IsManual(), current, isSame and plan.stops or nil, function(ordered, seconds)
 		local numbers, count = {}, 0
 		for _, stop in ipairs(ordered) do
@@ -684,11 +701,12 @@ local function PlanRoute(force)
 				numbers[stop.route] = count
 			end
 		end
+		local shown = PlanShown(plan)
 		plan = { stops = ordered, numbers = numbers, seconds = seconds, waiting = waiting, signature = signature, at = GetTime(), fullAt = fullAt }
-		if not isAsking then
+		if not isAsking and PlanShown(plan) ~= shown then
 			ns.DrawTracker()
 		end
-	end)
+	end, isBackground)
 	isAsking = false
 	if not isAtOnce then
 		plan.at = GetTime() -- not asked again till MOVE_CHECK on; the plan under way is drawn when done
@@ -714,7 +732,7 @@ local function RouteShown()
 	for _, stop in ipairs(plan.stops) do
 		parts[#parts + 1] = stop.route
 	end
-	return table.concat(parts, ",") .. "|" .. (ns.Travel.StepText(nextStep) or "") .. "|" .. (plan.seconds and math.ceil(plan.seconds / 60) or "")
+	return table.concat(parts, ",") .. "|" .. (ns.Travel.StepText(nextStep) or "")
 end
 
 local function ToggleRoute(key)
@@ -1517,6 +1535,20 @@ local function PlaceItems(items)
 	UpdateCooldowns()
 end
 
+-- As you move: the pick-ups nearby drawn again when which are nearest changed.
+local function CheckNearby()
+	if IsPlayerMoving() and not Folds().nearby then
+		local zone = ZoneHere()
+		local order = {}
+		for _, item in ipairs(Nearby(zone, Marked())) do
+			table.insert(order, item.questID)
+		end
+		if table.concat(order, ",") ~= lastNearby then
+			ns.DrawTracker()
+		end
+	end
+end
+
 local function Make()
 	tracker = CreateFrame("Frame", "JournalTracker", UIParent)
 	tracker:SetFrameStrata(ObjectiveTrackerFrame:GetFrameStrata())
@@ -1524,7 +1556,7 @@ local function Make()
 	local width = ObjectiveTrackerFrame:GetWidth()
 	tracker:SetWidth(width and width > 0 and width or WIDTH)
 	tracker:SetHeight(1)
-	local elapsed, tick = 0, 0
+	local elapsed, tick, nearbyIn = 0, 0, nil
 	tracker:SetScript("OnUpdate", function(_, delta)
 		tick = tick + delta
 		if tick >= 1 then
@@ -1533,6 +1565,13 @@ local function Make()
 				if row:IsShown() and row.spec and row.spec.timer then
 					row.text:SetText(TimerText(row.spec.timer))
 				end
+			end
+		end
+		if nearbyIn then
+			nearbyIn = nearbyIn - delta
+			if nearbyIn <= 0 then
+				nearbyIn = nil
+				CheckNearby()
 			end
 		end
 		elapsed = elapsed + delta
@@ -1549,16 +1588,7 @@ local function Make()
 				ns.DrawTracker()
 			end
 		end
-		if IsPlayerMoving() and not Folds().nearby then
-			local zone = ZoneHere()
-			local order = {}
-			for _, item in ipairs(Nearby(zone, Marked())) do
-				table.insert(order, item.questID)
-			end
-			if table.concat(order, ",") ~= lastNearby then
-				ns.DrawTracker()
-			end
-		end
+		nearbyIn = MOVE_CHECK / 2 -- the pick-ups nearby looked at a second later, not in the same frame
 	end)
 end
 
