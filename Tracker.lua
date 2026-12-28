@@ -91,7 +91,7 @@ end
 -- What is listed
 
 local function ZoneHere()
-	local mapID = C_Map.GetBestMapForUnit("player")
+	local mapID = ns.Readable(C_Map.GetBestMapForUnit("player"))
 	if not mapID then
 		return nil
 	end

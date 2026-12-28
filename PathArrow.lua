@@ -27,7 +27,8 @@ end
 
 local function Here()
 	local x, y, z, inst = UnitPosition("player")
-	if x and inst then
+	x, y, z, inst = ns.Readable(x), ns.Readable(y), ns.Readable(z), ns.Readable(inst) -- (nil while secret)
+	if x and y and inst then
 		if z == 0 then -- WoW Forever gives no height: your floor, followed as you go
 			z = ns.Nav.Floor(inst, x, y)
 		end
@@ -71,7 +72,7 @@ local function Update()
 		return
 	end
 	local x, y, z, inst = Here()
-	local facing = GetPlayerFacing()
+	local facing = ns.Readable(GetPlayerFacing())
 	if not (target and x and facing) or inst ~= target.c then
 		frame.arrow:Hide()
 		frame.text:SetText("")
@@ -109,8 +110,7 @@ local function Update()
 	frame.arrow:SetTexCoord(column / COLUMNS, (column + 1) / COLUMNS, row / rows, (row + 1) / rows)
 	local isThere = Distance(x, y, target.x, target.y) <= ARRIVED
 	frame.arrow:SetAlpha(isThere and 0.4 or 1)
-	local _, run = GetUnitSpeed("player")
-	frame.text:SetText(isThere and "Here" or ("%d yd, %s"):format(left, Clock(left / math.max(run or 7, 2.5))))
+	frame.text:SetText(isThere and "Here" or ("%d yd, %s"):format(left, Clock(left / ns.Travel.Speed())))
 	frame.sub:SetText(target.label or "")
 end
 

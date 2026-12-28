@@ -99,18 +99,32 @@ local function Spot(place, name)
 end
 Travel.Spot = Spot
 
+-- A value the game gives, or nil while it keeps it secret (in combat it may: one may not even be compared).
+local function Readable(value)
+	if value ~= nil and issecretvalue and issecretvalue(value) then
+		return nil
+	end
+	return value
+end
+ns.Readable = Readable
+
 function Travel.Here()
-	local map = C_Map.GetBestMapForUnit("player")
+	local map = Readable(C_Map.GetBestMapForUnit("player"))
 	local position = map and C_Map.GetPlayerMapPosition(map, "player")
 	if not position then
 		return nil
 	end
-	local x, y = position.x, position.y
+	local x, y = Readable(position.x), Readable(position.y)
 	if not x and position.GetXY then
-		x, y = position:GetXY()
+		local gx, gy = position:GetXY()
+		x, y = Readable(gx), Readable(gy)
+	end
+	if not (x and y) then
+		return nil -- (secret: where you are is not known for now)
 	end
 	local spot = Spot({ map = map, x = x, y = y })
 	local _, _, z, inst = UnitPosition("player")
+	z, inst = Readable(z), Readable(inst)
 	if spot and z and z ~= 0 and inst == spot.c then
 		spot.z = z -- your height: the floor you are on, for the walking map
 	elseif spot then
@@ -119,11 +133,18 @@ function Travel.Here()
 	return spot
 end
 
--- Yards a second on foot or mounted, as the game says now; never less than walking.
+-- Yards a second on foot or mounted, as the game says now; never less than walking. While the game keeps
+-- it secret (in combat), as it last said.
+local lastRun = 7
 local function Speed()
 	local _, run = GetUnitSpeed("player")
-	return math.max(run or 7, 2.5)
+	run = Readable(run)
+	if run then
+		lastRun = run
+	end
+	return math.max(lastRun, 2.5)
 end
+Travel.Speed = Speed
 
 local function Side()
 	return UnitFactionGroup("player") == "Horde" and "H" or "A"
