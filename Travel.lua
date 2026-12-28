@@ -75,10 +75,13 @@ local function Walk(a, b)
 	return straight, false, false
 end
 
--- Asks the walking map for the walking legs of ways not found yet. first: the arrow's own way.
-local function Find(way, first)
+-- Asks the walking map for the walking legs of ways not found yet. first: the arrow's own way. here: where
+-- you stand, when the way starts there: as you walk, a way from that very spot is of no use a moment later
+-- (the path arrow's own search goes from where you are), so only the legs on from there are asked for.
+local function Find(way, first, here)
+	local isMoving = here and IsPlayerMoving()
 	for _, leg in ipairs(way and way.way or {}) do
-		if leg.kind == "walk" and leg.from then
+		if leg.kind == "walk" and leg.from and not (isMoving and leg.from == here) then
 			local _, isFound = Walk(leg.from, leg.to)
 			if not isFound then
 				ns.Nav.Want(leg.from.c, leg.from.x, leg.from.y, leg.from.z, leg.to.x, leg.to.y, leg.to.z, nil, first)
@@ -260,6 +263,9 @@ local function Landing(to)
 	if spot == nil then
 		spot = Spot(to) or false
 		landingOf[to] = spot
+		if spot then
+			Relevant(spot) -- (the route's ways may start there)
+		end
 	end
 	return spot or nil
 end
@@ -407,8 +413,9 @@ local function Pause()
 end
 -- Runs a sliced coroutine for its share of this frame. Returns true once it is done; a fault is shown.
 local function Slice(co, budget)
-	sliced[co], sliceStart, sliceBudget = true, Clock(), budget
+	sliced[co], sliceStart, sliceBudget = true, Clock(), ns.Nav.Share(budget)
 	local ok, fault = coroutine.resume(co)
+	ns.Nav.Spent(Clock() - sliceStart)
 	if coroutine.status(co) ~= "dead" then
 		return false
 	end
@@ -572,7 +579,7 @@ function Travel.NextStep(target)
 		return nil
 	end
 	local way = Ways(here, { to }, true)[1]
-	Find(way, true)
+	Find(way, true, here)
 	if way.seconds == math.huge then
 		return nil
 	end
@@ -654,11 +661,16 @@ local function Tell(isNew)
 		end
 	end)
 end
+-- A way found between places the route goes by: times kept may change, so the route is ordered again.
+-- One from where you stood a moment ago, as you walk (the path arrow's own), changes nothing kept: no
+-- one is told. Standing still, one from where you stand may change what the tracker says: it is told.
 ns.Nav.OnFound(function(_, a, b)
 	if relevant[a] and relevant[b] then
 		navChanged = true
+		Tell(false)
+	elseif not IsPlayerMoving() then
+		Tell(false)
 	end
-	Tell(false)
 end)
 
 local FAR = 1e7 -- seconds: a place no way known reaches (a sum of them stays a number)
@@ -751,6 +763,10 @@ end
 
 -- spots: every place any stop may be done at. Returns seconds from where you stand to each, seconds[i][j]
 -- between them, and the ways themselves; the ways of rows not yet worked out are a walk straight there.
+-- The times between the places do not hang on where you stand: once every row is there and up to date,
+-- they are kept, and as you walk only the times from you are worked out again. (Kept for these places
+-- with these rows: new ways found on the walking map, or other places, and they are made anew.)
+local keptTable = {} -- { sig, version, key, seconds, ways }
 local function Table(here, spots)
 	local key = networkKey
 	if betweenKey ~= key or betweenCount > MAX_ROWS then
@@ -765,6 +781,11 @@ local function Table(here, spots)
 	for index, way in ipairs(startWays) do
 		start[index] = math.min(way.seconds, FAR)
 	end
+	local sig = table.concat(keys, ",")
+	if key and keptTable.sig == sig and keptTable.version == navVersion and keptTable.key == key then
+		return start, keptTable.seconds, startWays, keptTable.ways
+	end
+	local isWhole = true -- every row there, and up to date
 	local back -- by where you stand: from each place to here, then on (without a teleport: one may be used once)
 	local seconds, ways = {}, {}
 	for i, spot in ipairs(spots) do
@@ -789,11 +810,14 @@ local function Table(here, spots)
 			seconds[i][j], ways[i][j] = math.min(way.seconds, FAR), way
 		end
 		if isMissing then
+			isWhole = false
 			QueueRow(keys[i], spot, true, spots, keys)
 		elseif row.version ~= navVersion then
+			isWhole = false
 			QueueRow(keys[i], spot, false, spots, keys)
 		end
 	end
+	keptTable = isWhole and key and { sig = sig, version = navVersion, key = key, seconds = seconds, ways = ways } or {}
 	return start, seconds, startWays, ways
 end
 
@@ -826,12 +850,19 @@ end
 
 -- From the places' times to the nodes': seconds from where you stand to each node done, and from each
 -- node left to the next done (a node with an exit counts the way between its two places).
+-- Those between nodes are kept with the places' times they come from (Table's, kept as you walk).
+local keptTimes = {} -- { seconds, sig, nodeSeconds }
 local function NodeTimes(nodes, start, seconds)
-	local nodeStart, nodeSeconds = {}, {}
+	local nodeStart, nodeSeconds, parts = {}, {}, {}
 	for a, node in ipairs(nodes) do
 		local inner = node.leave ~= node.enter and seconds[node.enter][node.leave] or 0
 		node.inner = inner
 		nodeStart[a] = math.min(start[node.enter] + inner, FAR)
+		parts[a] = node.enter * 65536 + node.leave
+	end
+	local sig = table.concat(parts, ",")
+	if keptTimes.seconds == seconds and keptTimes.sig == sig then
+		return nodeStart, keptTimes.nodeSeconds
 	end
 	for a, from in ipairs(nodes) do
 		Pause()
@@ -840,6 +871,7 @@ local function NodeTimes(nodes, start, seconds)
 			nodeSeconds[a][b] = math.min(seconds[from.leave][to.enter] + to.inner, FAR)
 		end
 	end
+	keptTimes = { seconds = seconds, sig = sig, nodeSeconds = nodeSeconds }
 	return nodeStart, nodeSeconds
 end
 
@@ -1157,7 +1189,7 @@ local function Order(here, stops, isManual, current, previous)
 	for position, entry in ipairs(order) do
 		local node = nodes[entry[2]]
 		local before = order[position - 1] and nodes[order[position - 1][2]]
-		Find(before and ways[before.leave][node.enter] or startWays[node.enter])
+		Find(before and ways[before.leave][node.enter] or startWays[node.enter], nil, here)
 		if node.leave ~= node.enter then
 			Find(ways[node.enter][node.leave])
 		end

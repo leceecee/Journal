@@ -51,6 +51,7 @@ end
 local CELL = 16 -- yards
 local NEAR_SPAWN = 4 -- yards from a spawn that take its height
 local heightCells = {}
+local Pause -- (below: lets the frame go on, in the search under way)
 local function HeightCells(inst)
 	if heightCells[inst] == nil then
 		local list = Data(inst) and JournalNavHeights and JournalNavHeights[inst]
@@ -58,6 +59,9 @@ local function HeightCells(inst)
 		if list then
 			cells = {}
 			for i = 1, #list - 2, 3 do
+				if i % 6144 == 1 then
+					Pause() -- (in the search under way: the first time, sorting a continent's spawns takes a while)
+				end
 				local key = floor(list[i] / CELL) * 4096 + floor(list[i + 1] / CELL)
 				local cell = cells[key] or {}
 				cells[key] = cell
@@ -118,9 +122,9 @@ end
 
 -- The search under way runs a few milliseconds a frame: Pause lets the frame go on once its share is
 -- spent. Anywhere else (a floor, a height wanted at once; the tests) it does nothing.
-local workerCo, frameStart = nil, 0
-local function Pause()
-	if workerCo and coroutine.running() == workerCo and debugprofilestop() - frameStart > BUDGET then
+local workerCo, frameStart, frameBudget = nil, 0, BUDGET
+function Pause()
+	if workerCo and coroutine.running() == workerCo and debugprofilestop() - frameStart > frameBudget then
 		coroutine.yield()
 	end
 end
@@ -138,15 +142,20 @@ local function Decode(inst, tx, ty)
 	local p = 10
 	local vx, vy, vz = {}, {}, {}
 	for k = 1, nv do
-		vx[k] = X1 - Num(s, p, 2) / 2
-		vy[k] = Y1 - Num(s, p + 2, 2) / 2
-		vz[k] = zb + Num(s, p + 4, 3) / 2
+		if k % 512 == 0 then
+			Pause()
+		end
+		local b1, b2, b3, b4, b5, b6, b7 = byte(s, p, p + 6) -- (as Num: six bits a character, the lowest first)
+		vx[k] = X1 - (DEC[b1] + DEC[b2] * 64) / 2
+		vy[k] = Y1 - (DEC[b3] + DEC[b4] * 64) / 2
+		vz[k] = zb + (DEC[b5] + DEC[b6] * 64 + DEC[b7] * 4096) / 2
 		p = p + 7
 	end
 	local pa, ps, pn, pi = {}, {}, {}, {}
 	local cx, cy, cz = {}, {}, {}
 	local edge, ne, bucket = {}, {}, {}
 	local BS = T / 16
+	local nPi = 0 -- (#pi)
 	for k = 1, np do
 		if k % 64 == 0 then
 			Pause()
@@ -154,15 +163,21 @@ local function Decode(inst, tx, ty)
 		local h = DEC[byte(s, p)]
 		p = p + 1
 		local area, n = h % 4, floor(h / 4) + 3
-		pa[k], ps[k], pn[k] = area, #pi + 1, n
+		pa[k], ps[k], pn[k] = area, nPi + 1, n
 		local sx, sy, sz = 0, 0, 0
 		local x0, x1, y0, y1 = huge, -huge, huge, -huge
 		for _ = 1, n do
-			local v = Num(s, p, iw) + 1
+			local b1, b2, b3 = byte(s, p, p + iw - 1)
+			local v = DEC[b1] + DEC[b2] * 64 + (b3 and DEC[b3] * 4096 or 0) + 1
 			p = p + iw
-			pi[#pi + 1] = v
-			sx, sy, sz = sx + vx[v], sy + vy[v], sz + vz[v]
-			x0, x1, y0, y1 = min(x0, vx[v]), max(x1, vx[v]), min(y0, vy[v]), max(y1, vy[v])
+			nPi = nPi + 1
+			pi[nPi] = v
+			local x, y = vx[v], vy[v]
+			sx, sy, sz = sx + x, sy + y, sz + vz[v]
+			if x < x0 then x0 = x end
+			if x > x1 then x1 = x end
+			if y < y0 then y0 = y end
+			if y > y1 then y1 = y end
 		end
 		cx[k], cy[k], cz[k] = sx / n, sy / n, sz / n
 		for j = 1, n do -- neighbours inside the tile: the same edge
@@ -182,8 +197,12 @@ local function Decode(inst, tx, ty)
 		for r = max(0, floor((X1 - x1) / BS)), min(15, floor((X1 - x0) / BS)) do -- 16 x 16 buckets a tile
 			for q = max(0, floor((Y1 - y1) / BS)), min(15, floor((Y1 - y0) / BS)) do
 				local bk = r * 16 + q
-				bucket[bk] = bucket[bk] or {}
-				table.insert(bucket[bk], k)
+				local list = bucket[bk]
+				if not list then
+					list = {}
+					bucket[bk] = list
+				end
+				list[#list + 1] = k
 			end
 		end
 	end
@@ -411,6 +430,39 @@ local function LinksOf(t, k)
 	return list
 end
 
+-- A tile's edges that may lie on a line along its border: both ends within 1.4 yards of it (the most a
+-- match below allows: 0.6 for this tile's edge, 0.8 for the next one's), in the tile's own order. Made once
+-- for each line while the tile is unpacked, so a polygon on the border is not matched against every edge.
+-- horizontal: the line is x = line; else y = line. A flat list: polygon, then the edge's first corner.
+local function EdgesAlong(u, horizontal, line)
+	local of
+	if horizontal then
+		of = u.alongX or {}
+		u.alongX = of
+	else
+		of = u.alongY or {}
+		u.alongY = of
+	end
+	local list = of[line]
+	if list then
+		return list
+	end
+	list = {}
+	of[line] = list
+	local v = horizontal and u.vx or u.vy
+	for k2 = 1, u.np do
+		local n2, s2 = u.pn[k2], u.ps[k2]
+		for j2 = 0, n2 - 1 do
+			local a2, b2 = u.pi[s2 + j2], u.pi[s2 + ((j2 + 1) % n2)]
+			if abs(v[a2] - line) < 1.4 and abs(v[b2] - line) < 1.4 then
+				list[#list + 1] = k2
+				list[#list + 1] = j2
+			end
+		end
+	end
+	return list
+end
+
 -- Neighbours across the tile's edges: edges on the border line, matched with the next tile's.
 local function BorderLinks(t, k)
 	local c = t.cross[k]
@@ -454,9 +506,12 @@ local function BorderLinks(t, k)
 					lo, hi = min(ax, bx), max(ax, bx)
 				end
 				local za = (t.vz[a] + t.vz[b]) / 2
-				for k2 = 1, u.np do
-					local n2, s2 = u.pn[k2], u.ps[k2]
-					for j2 = 0, n2 - 1 do
+				local line = side == "n" and t.X1 or side == "s" and t.X1 - T or side == "e" and t.Y1 or t.Y1 - T
+				local along = EdgesAlong(u, horizontal, line)
+				for i = 1, #along, 2 do
+					local k2, j2 = along[i], along[i + 1]
+					do
+						local n2, s2 = u.pn[k2], u.ps[k2]
 						local a2, b2 = u.pi[s2 + j2], u.pi[s2 + ((j2 + 1) % n2)]
 						local on
 						if horizontal then
@@ -725,6 +780,20 @@ local function SearchKey(A, Bc, bx, by)
 	return table.concat(ids, " ")
 end
 
+-- The cost of a step from polygon k of tile t to the i-th neighbour Neighbours gave: by the link's length,
+-- or through the middle of the edge crossed, each half at its own ground's cost.
+local function StepCost(t, k, i)
+	local link = nbLink[i]
+	if link then
+		return link.length * COST[1]
+	end
+	local u, k2 = nbTile[i], nbPoly[i]
+	local mx, my = (nbX1[i] + nbX2[i]) / 2, (nbY1[i] + nbY2[i]) / 2
+	local d1 = sqrt((mx - t.cx[k]) ^ 2 + (my - t.cy[k]) ^ 2)
+	local d2 = sqrt((u.cx[k2] - mx) ^ 2 + (u.cy[k2] - my) ^ 2)
+	return d1 * (COST[t.pa[k]] or 1) + d2 * (COST[u.pa[k2]] or 1)
+end
+
 -- A walking path from a to b: points { x, y } (without a) and its length in yards; or nil and why:
 -- "none" (no way on foot: a closed room, a mesa only a lift reaches), "off" (a spot off the walking map)
 -- or "far" (the search gave up). In the search under way it pauses as it goes (Pause).
@@ -787,14 +856,13 @@ local function Search(inst, ax, ay, az, bx, by, bz)
 	if Pocket(Bc, startSet) or Pocket(A, goal) then
 		return nil, "none"
 	end
-	local g, came, nodeT, nodeP, start, closed = {}, {}, {}, {}, {}, {}
-	local viaLink, viaX1, viaY1, viaX2, viaY2 = {}, {}, {}, {}, {}
+	local g, came, nodeT, nodeP, closed = {}, {}, {}, {}, {}
 	local heapIds, heapFs, size = {}, {}, 0
 	local function Estimate(t, k)
 		return sqrt((t.cx[k] - bx) ^ 2 + (t.cy[k] - by) ^ 2)
 	end
 	for _, c in ipairs(A) do
-		g[c[1]], nodeT[c[1]], nodeP[c[1]], start[c[1]] = 0, c[2], c[3], true
+		g[c[1]], nodeT[c[1]], nodeP[c[1]] = 0, c[2], c[3] -- (a start is never reached from elsewhere: nothing costs less than 0)
 		size = Push(heapIds, heapFs, size, c[1], Estimate(c[2], c[3]))
 	end
 	local seen, found = 0, nil
@@ -818,20 +886,11 @@ local function Search(inst, ax, ay, az, bx, by, bz)
 			Pause()
 			local t, k = nodeT[cur], nodeP[cur]
 			for i = 1, Neighbours(t, k) do
-				local id, u, k2, link = nbId[i], nbTile[i], nbPoly[i], nbLink[i]
+				local id, u, k2 = nbId[i], nbTile[i], nbPoly[i]
 				if not closed[id] then
-					local ng
-					if link then
-						ng = g[cur] + link.length * COST[1]
-					else
-						local mx, my = (nbX1[i] + nbX2[i]) / 2, (nbY1[i] + nbY2[i]) / 2
-						local d1 = sqrt((mx - t.cx[k]) ^ 2 + (my - t.cy[k]) ^ 2)
-						local d2 = sqrt((u.cx[k2] - mx) ^ 2 + (u.cy[k2] - my) ^ 2)
-						ng = g[cur] + d1 * (COST[t.pa[k]] or 1) + d2 * (COST[u.pa[k2]] or 1)
-					end
+					local ng = g[cur] + StepCost(t, k, i)
 					if not g[id] or ng < g[id] then
 						g[id], came[id], nodeT[id], nodeP[id] = ng, cur, u, k2
-						viaLink[id], viaX1[id], viaY1[id], viaX2[id], viaY2[id] = link, nbX1[i], nbY1[i], nbX2[i], nbY2[i]
 						size = Push(heapIds, heapFs, size, id, ng + Estimate(u, k2))
 					end
 				end
@@ -843,9 +902,25 @@ local function Search(inst, ax, ay, az, bx, by, bz)
 		return nil, "none" -- every way looked at: none leads there
 	end
 	local chain, id = {}, found
-	while not start[id] do
+	while came[id] do
 		chain[#chain + 1] = id
 		id = came[id]
+	end
+	-- the edge or link each step crossed: the first of the polygon before's neighbours that leads there at
+	-- the cost the search kept (the one it took: a later one only replaced it when cheaper)
+	local viaLink, viaX1, viaY1, viaX2, viaY2 = {}, {}, {}, {}, {}
+	for n = 1, #chain do
+		local at = chain[n]
+		local prev = came[at]
+		local t, k = nodeT[prev], nodeP[prev]
+		local pick
+		for i = 1, Neighbours(t, k) do
+			if nbId[i] == at and g[prev] + StepCost(t, k, i) == g[at] then
+				pick = i
+				break
+			end
+		end
+		viaLink[at], viaX1[at], viaY1[at], viaX2[at], viaY2[at] = nbLink[pick] or nil, nbX1[pick], nbY1[pick], nbX2[pick], nbY2[pick]
 	end
 	-- pieces between links, each pulled straight through its portals; a link's own points between them
 	local pieces, piece = {}, { sx = ax, sy = ay, portals = {} }
@@ -947,13 +1022,36 @@ function Nav.Known(inst, ax, ay, az, bx, by, bz)
 	return nil
 end
 
+-- One share of each frame for all of Journal's work done a little each frame (searches on the walking
+-- map, the route's rows of times, ordering the route): they take turns within it, so their shares never
+-- add up in one frame. Share(wanted): the milliseconds one may have now; Spent(ms): what it took.
+-- Standing, the share is SHARE; moving, a part of the frame (MOVING of it, at the frame rate the game
+-- shows), so the frames stay even as the world goes by: never more than SHARE, nor less than a millisecond.
+local SHARE = 4 -- milliseconds a frame, for all of them together
+local MOVING = 0.15 -- of a frame's time, moving
+local LEAST = 0.5 -- milliseconds one may always have, so none waits for ever
+local shareAt, shareUsed, shareAll = nil, 0, SHARE
+function Nav.Share(wanted)
+	local now = GetTime and GetTime() or 0 -- (the same all through one frame)
+	if now ~= shareAt then
+		shareAt, shareUsed, shareAll = now, 0, SHARE
+		local fps = IsPlayerMoving and IsPlayerMoving() and GetFramerate and GetFramerate()
+		if fps and fps > 0 then
+			shareAll = math.max(1, math.min(SHARE, 1000 / fps * MOVING))
+		end
+	end
+	return math.max(LEAST, math.min(wanted, shareAll - shareUsed))
+end
+function Nav.Spent(ms)
+	shareUsed = shareUsed + ms
+end
+
 -- Whether a map's walking map is there, without loading it: false if it is known to be missing.
 function Nav.MayHave(inst)
 	return not Missing(inst)
 end
 
-local function Run()
-	frameStart = debugprofilestop()
+local function Work()
 	while queue[1] or worker do
 		if not worker then
 			local job = table.remove(queue, 1)
@@ -997,11 +1095,16 @@ local function Run()
 				f(job.inst, a, b)
 			end
 		end
-		if debugprofilestop() - frameStart > BUDGET then
+		if debugprofilestop() - frameStart > frameBudget then
 			return
 		end
 	end
 	tracer:SetScript("OnUpdate", nil)
+end
+local function Run()
+	frameStart, frameBudget = debugprofilestop(), Nav.Share(BUDGET)
+	Work()
+	Nav.Spent(debugprofilestop() - frameStart)
 end
 
 -- Asks for a path: callback(points, length) once found (points nil: no way). first: before the others
