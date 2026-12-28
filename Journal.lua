@@ -521,8 +521,7 @@ local function AddTownCard(entries)
 	table.insert(tiles, trainer)
 	local home = GetBindLocation and GetBindLocation()
 	if home then
-		local start, duration = C_Container.GetItemCooldown(HEARTHSTONE)
-		local wait = start and start > 0 and duration > 0 and start + duration - GetTime() or 0
+		local wait = ns.Travel.ItemCooldownLeft(HEARTHSTONE) or 0 -- (in combat the game keeps it secret: as last seen)
 		table.insert(tiles, {
 			texture = "Interface\\Icons\\INV_Misc_Rune_01",
 			value = home,

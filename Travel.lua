@@ -233,7 +233,27 @@ end
 
 local BIND_SPELLS = { [8690] = true, [556] = true } -- the Hearthstone, Astral Recall
 
--- Ready to use: off cooldown (a global cooldown does not count).
+-- Cooldowns. In combat the game keeps them secret: one may not even be compared. When the game tells, the
+-- time it ends is kept ([key] = GetTime() when ready; 0: ready), and while it is secret that is used. One
+-- never seen (secret since you logged in) counts as not ready: no way is planned on a teleport that may
+-- not be there. A global cooldown (1.5 seconds or less, isSpell) does not count.
+local readyAt = {}
+local function IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+local function CooldownLeft(key, start, duration, isSpell)
+	if IsSecret(start) or IsSecret(duration) then
+		local at = readyAt[key]
+		return at and math.max(0, at - GetTime()) or nil
+	end
+	if not start or start == 0 or (isSpell and (duration or 0) <= 1.5) then
+		readyAt[key] = 0
+		return 0
+	end
+	readyAt[key] = start + (duration or 0)
+	return math.max(0, readyAt[key] - GetTime())
+end
+
 local function SpellReady(spellID)
 	local start, duration
 	if C_Spell and C_Spell.GetSpellCooldown then
@@ -242,15 +262,20 @@ local function SpellReady(spellID)
 	elseif GetSpellCooldown then
 		start, duration = GetSpellCooldown(spellID)
 	end
-	return not start or start == 0 or (duration or 0) <= 1.5 or start + duration <= GetTime()
+	return CooldownLeft("s" .. spellID, start, duration, true) == 0
 end
 
-local function ItemReady(itemID)
+-- Seconds till an item is ready (0: ready), or nil while the game keeps it secret and it was never seen.
+function Travel.ItemCooldownLeft(itemID)
 	local start, duration
 	if C_Container and C_Container.GetItemCooldown then
 		start, duration = C_Container.GetItemCooldown(itemID)
 	end
-	return not start or start == 0 or start + (duration or 0) <= GetTime()
+	return CooldownLeft("i" .. itemID, start, duration, false)
+end
+
+local function ItemReady(itemID)
+	return Travel.ItemCooldownLeft(itemID) == 0
 end
 
 -- The teleports open to you now, as legs from where you stand: { to, seconds, name, spell, item }.

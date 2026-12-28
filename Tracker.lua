@@ -315,7 +315,8 @@ local function Point(destination, questID)
 	local isWalk = not step or step.kind == "walk"
 	if ns.PathArrowTo then -- the path arrow, when it is on, walks you there
 		local name = questID and ns.QUEST_INFO[questID] and ns.QUEST_INFO[questID][1]
-		ns.PathArrowTo(place, step and not isWalk and (ns.Travel.StepText(step)) or name)
+		local isHere = step and step.isHere and step.kind ~= "fly" -- (at the flight master, the arrow stays on them)
+		ns.PathArrowTo(place, step and not isWalk and (ns.Travel.StepText(step)) or name, isHere)
 	end
 	if questID and not place and C_QuestLog.IsOnQuest(questID) then
 		if applied ~= "q:" .. questID then

@@ -13,7 +13,7 @@ local STALE = 15 -- seconds a path is kept while you walk it
 local ARRIVED = 5 -- yards from the end: there
 
 local frame
-local target -- { c, x, y, label }
+local target -- { c, x, y, label }; or { isHere = true, label }: a step taken where you stand, nowhere to walk
 local path, step, pathKey, askedAt, pathAt = nil, 1, nil, 0, 0
 
 local function IsOn()
@@ -64,6 +64,12 @@ local function Clock(seconds)
 end
 
 local function Update()
+	if target and target.isHere then -- a teleport, or a crossing from where you stand: what to do, no way to walk
+		frame.arrow:Hide()
+		frame.text:SetText(target.label or "")
+		frame.sub:SetText("")
+		return
+	end
 	local x, y, z, inst = Here()
 	local facing = GetPlayerFacing()
 	if not (target and x and facing) or inst ~= target.c then
@@ -164,9 +170,13 @@ local function Apply()
 end
 
 -- Where the arrow walks you: a place (map and 0-1, or world yards), and what is said under it. nil: nowhere.
-function ns.PathArrowTo(place, label)
+-- isHere: the step is taken where you stand (a teleport, a boat from the dock you are on): only what it
+-- says is shown, not the way to where it takes you, which may be on another continent.
+function ns.PathArrowTo(place, label, isHere)
 	local spot = place and ns.Travel.Spot(place)
-	if spot then
+	if isHere and label then
+		target = target and target.isHere and target.label == label and target or { isHere = true, label = label }
+	elseif spot then
 		local same = target and target.c == spot.c and math.abs(target.x - spot.x) < 1 and math.abs(target.y - spot.y) < 1
 		target = same and target or { c = spot.c, x = spot.x, y = spot.y }
 		target.label = label
